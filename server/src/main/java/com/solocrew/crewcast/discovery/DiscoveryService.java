@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 
+import java.net.BindException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.Inet4Address;
@@ -19,21 +20,24 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.InterfaceAddress;
 import java.net.NetworkInterface;
-import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 /**
  * LAN UDP discovery for TVs. Failures never propagate to sharing.
- * Start/stop are idempotent and return immediately; sockets run on daemon threads.
+ * <p>
+ * Start and stop return immediately and run in order on one daemon thread, so a quick stop/start
+ * releases the port before it is bound again.
  */
 @Service
 public class DiscoveryService {
@@ -46,20 +50,21 @@ public class DiscoveryService {
     private final BooleanSupplier enabled;
     private final IntSupplier httpPort;
     private final IntSupplier videoCount;
+    private final Supplier<List<InetSocketAddress>> targets;
 
-    private final AtomicInteger generation = new AtomicInteger();
-    private final AtomicBoolean starting = new AtomicBoolean();
-    private final AtomicBoolean running = new AtomicBoolean();
+    private final ScheduledExecutorService lifecycle = Executors.newSingleThreadScheduledExecutor(
+            r -> daemon(r, "crewcast-discovery"));
     private final Map<String, Long> lastReplyAt = new ConcurrentHashMap<>();
+    /** Last send error per target, so each is logged once until that target works again. */
+    private final Map<String, String> sendErrors = new ConcurrentHashMap<>();
 
-    private volatile DatagramSocket socket;
-    private volatile boolean probeRepliesEnabled = true;
+    private volatile boolean wanted;
+    private volatile Session session;
+    private volatile Future<?> lastStop;
     private volatile String instanceId;
     private volatile String computerName;
     private volatile int cachedVideoCount;
     private volatile long cachedVideoCountAt;
-    private volatile boolean loggedPortInUse;
-    private volatile String lastSendError;
 
     @Autowired
     public DiscoveryService(
@@ -71,14 +76,21 @@ public class DiscoveryService {
                 Options.from(environment),
                 () -> settingsStore.getSettings().isLetTvsFindThisComputer(),
                 portHolder::getPort,
-                shareRegistry::countVideos);
+                shareRegistry::countVideos,
+                null);
     }
 
     DiscoveryService(Options options, BooleanSupplier enabled, IntSupplier httpPort, IntSupplier videoCount) {
+        this(options, enabled, httpPort, videoCount, null);
+    }
+
+    DiscoveryService(Options options, BooleanSupplier enabled, IntSupplier httpPort, IntSupplier videoCount,
+                     Supplier<List<InetSocketAddress>> targets) {
         this.options = options;
         this.enabled = enabled;
         this.httpPort = httpPort;
         this.videoCount = videoCount;
+        this.targets = targets != null ? targets : this::announceTargets;
     }
 
     public void start() {
@@ -86,233 +98,210 @@ public class DiscoveryService {
             if (!enabled.getAsBoolean()) {
                 return;
             }
-            if (running.get() || !starting.compareAndSet(false, true)) {
-                return;
-            }
-            int gen = generation.incrementAndGet();
-            Thread starter = new Thread(() -> startInternal(gen), "crewcast-discovery-start");
-            starter.setDaemon(true);
-            starter.start();
+            wanted = true;
+            lifecycle.execute(this::doStart);
         } catch (Exception e) {
-            starting.set(false);
             log.warn("TV discovery failed to start: {}", e.toString());
         }
     }
 
     public void stop() {
         try {
-            generation.incrementAndGet();
-            starting.set(false);
-            boolean wasRunning = running.getAndSet(false);
-            DatagramSocket current = socket;
-            socket = null;
-            lastReplyAt.clear();
-            if (current == null) {
-                return;
-            }
-            String byeId = instanceId;
-            Thread stopper = new Thread(() -> {
-                try {
-                    if (wasRunning && byeId != null) {
-                        sendBye(current, byeId);
-                    }
-                } catch (Exception e) {
-                    logSendError(e);
-                } finally {
-                    current.close();
-                }
-            }, "crewcast-discovery-stop");
-            stopper.setDaemon(true);
-            stopper.start();
+            wanted = false;
+            lastStop = lifecycle.submit(this::doStop);
         } catch (Exception e) {
             log.warn("TV discovery failed to stop: {}", e.toString());
         }
     }
 
+    /** Waits up to {@code timeoutMs} for the last {@link #stop()}, so TVs get the bye before the app exits. */
+    public void awaitStopped(long timeoutMs) {
+        Future<?> stopping = lastStop;
+        if (stopping == null) {
+            return;
+        }
+        try {
+            stopping.get(timeoutMs, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Exception e) {
+            log.debug("TV discovery did not stop within {} ms", timeoutMs);
+        }
+    }
+
     public boolean isRunning() {
-        return running.get();
+        return wanted && session != null;
     }
 
     public boolean isSocketOpen() {
-        DatagramSocket current = socket;
-        return current != null && !current.isClosed();
+        Session current = session;
+        return current != null && !current.socket.isClosed();
     }
 
     public int boundPort() {
-        DatagramSocket current = socket;
-        return current == null || current.isClosed() ? -1 : current.getLocalPort();
+        Session current = session;
+        return current == null || current.socket.isClosed() ? -1 : current.socket.getLocalPort();
     }
 
     public boolean probeRepliesEnabled() {
-        return probeRepliesEnabled;
+        Session current = session;
+        return current != null && current.probeReplies;
     }
 
     @PreDestroy
     public void shutdown() {
         stop();
+        awaitStopped(300);
+        lifecycle.shutdownNow();
     }
 
-    private void startInternal(int gen) {
+    // Lifecycle: only ever runs on the lifecycle thread.
+
+    private void doStart() {
+        if (!wanted || session != null) {
+            return;
+        }
         try {
-            if (generation.get() != gen || !enabled.getAsBoolean()) {
-                starting.set(false);
-                return;
-            }
             instanceId = DiscoveryIdentity.loadOrCreateInstanceId();
             computerName = DiscoveryIdentity.computerName();
-            BindResult bind = bindSocket();
-            if (bind == null) {
-                starting.set(false);
-                return;
+            sendErrors.clear();
+            Session created;
+            try {
+                created = new Session(openSocket(options.port), true);
+            } catch (BindException e) {
+                log.warn("UDP port {} is in use; TVs can still find this computer, but more slowly. Will keep retrying.",
+                        options.port);
+                created = new Session(openSocket(0), false);
             }
-            synchronized (this) {
-                if (generation.get() != gen) {
-                    bind.socket.close();
-                    starting.set(false);
-                    return;
-                }
-                socket = bind.socket;
-                probeRepliesEnabled = bind.probeReplies;
-                running.set(true);
-                starting.set(false);
-            }
-            Thread announcer = new Thread(() -> announceLoop(gen), "crewcast-discovery-announce");
-            announcer.setDaemon(true);
-            announcer.start();
-            if (probeRepliesEnabled) {
-                Thread receiver = new Thread(() -> receiveLoop(gen), "crewcast-discovery-receive");
-                receiver.setDaemon(true);
-                receiver.start();
+            begin(created);
+            if (!created.probeReplies) {
+                scheduleRebind(created);
             }
         } catch (Exception e) {
-            starting.set(false);
-            running.set(false);
-            closeSocket();
             log.warn("TV discovery failed to start: {}", e.toString());
         }
     }
 
-    private BindResult bindSocket() {
-        int requested = options.port;
+    private void doStop() {
+        Session current = session;
+        if (current == null) {
+            return;
+        }
+        current.active = false;
+        session = null;
+        lastReplyAt.clear();
         try {
-            return new BindResult(openSocket(requested), true);
-        } catch (SocketException e) {
-            if (!loggedPortInUse) {
-                loggedPortInUse = true;
-                log.warn("UDP port {} is in use; TV discovery will announce from an ephemeral port without probe replies",
-                        requested);
-            }
-            try {
-                return new BindResult(openSocket(0), false);
-            } catch (Exception fallback) {
-                log.warn("TV discovery could not bind a UDP socket: {}", fallback.toString());
-                return null;
-            }
+            sendToAll(current.socket, DiscoveryProtocol.bye(instanceId));
+        } finally {
+            current.socket.close();
+        }
+    }
+
+    private void scheduleRebind(Session fallback) {
+        lifecycle.schedule(() -> rebind(fallback), options.rebindIntervalMs, TimeUnit.MILLISECONDS);
+    }
+
+    /** Moves from the fallback port to the real one once it is free. */
+    private void rebind(Session fallback) {
+        if (!wanted || session != fallback) {
+            return;
+        }
+        try {
+            Session replacement = new Session(openSocket(options.port), true);
+            fallback.active = false;
+            begin(replacement);
+            fallback.socket.close();
+            log.info("UDP port {} is free again; TV discovery is fully working", options.port);
         } catch (Exception e) {
-            log.warn("TV discovery could not bind a UDP socket: {}", e.toString());
-            return null;
+            scheduleRebind(fallback);
+        }
+    }
+
+    private void begin(Session started) {
+        session = started;
+        daemon(() -> announceLoop(started), "crewcast-discovery-announce").start();
+        if (started.probeReplies) {
+            daemon(() -> receiveLoop(started), "crewcast-discovery-receive").start();
         }
     }
 
     private DatagramSocket openSocket(int port) throws Exception {
         DatagramSocket created = new DatagramSocket(null);
-        created.setBroadcast(true);
-        if (options.loopback) {
-            created.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), port));
-        } else {
-            created.bind(new InetSocketAddress(port));
+        try {
+            created.setBroadcast(true);
+            created.bind(options.loopback
+                    ? new InetSocketAddress(InetAddress.getLoopbackAddress(), port)
+                    : new InetSocketAddress(port));
+            created.setSoTimeout(500);
+            return created;
+        } catch (Exception e) {
+            created.close();
+            throw e;
         }
-        created.setSoTimeout(500);
-        return created;
     }
 
-    private void announceLoop(int gen) {
-        while (running.get() && generation.get() == gen) {
+    private void announceLoop(Session current) {
+        while (current.active) {
             try {
-                sendAnnounce();
+                sendToAll(current.socket, currentAnnounce());
             } catch (Exception e) {
-                logSendError(e);
+                logSendError("announce", e);
             }
-            sleepQuietly(options.announceIntervalMs);
+            try {
+                Thread.sleep(options.announceIntervalMs);
+            } catch (InterruptedException e) {
+                return;
+            }
         }
     }
 
-    private void receiveLoop(int gen) {
+    private void receiveLoop(Session current) {
         byte[] buf = new byte[DiscoveryProtocol.MAX_BYTES + 1];
-        while (running.get() && generation.get() == gen) {
-            DatagramSocket current = socket;
-            if (current == null || current.isClosed()) {
-                break;
-            }
+        while (current.active) {
             try {
                 DatagramPacket packet = new DatagramPacket(buf, buf.length);
-                current.receive(packet);
-                handlePacket(current, packet);
-            } catch (java.net.SocketTimeoutException ignored) {
+                current.socket.receive(packet);
+                handlePacket(current.socket, packet);
+            } catch (SocketTimeoutException ignored) {
             } catch (Exception e) {
-                if (!running.get() || current.isClosed()) {
-                    break;
+                if (!current.active || current.socket.isClosed()) {
+                    return;
                 }
-                logSendError(e);
+                logSendError("receive", e);
             }
         }
     }
 
-    private void handlePacket(DatagramSocket current, DatagramPacket packet) {
-        if (packet.getLength() > DiscoveryProtocol.MAX_BYTES) {
-            return;
-        }
+    private void handlePacket(DatagramSocket socket, DatagramPacket packet) {
         InetAddress source = packet.getAddress();
         if (source == null || !LanAddressChecker.isPrivateLanAddress(source.getHostAddress())) {
             return;
         }
-        var parsed = DiscoveryProtocol.parse(packet.getData(), packet.getLength());
-        if (parsed.isEmpty()) {
+        boolean probe = DiscoveryProtocol.parse(packet.getData(), packet.getLength())
+                .map(DiscoveryProtocol.Parsed::isProbe)
+                .orElse(false);
+        if (!probe || !allowReply(source.getHostAddress())) {
             return;
         }
-        DiscoveryProtocol.Parsed message = parsed.get();
-        if ((message.isAnnounce() || message.isBye())
-                && instanceId != null
-                && instanceId.equals(message.instanceId())) {
-            return;
+        send(socket, currentAnnounce(), new InetSocketAddress(source, packet.getPort()));
+    }
+
+    private void sendToAll(DatagramSocket socket, byte[] payload) {
+        for (InetSocketAddress target : targets.get()) {
+            send(socket, payload, target);
         }
-        if (!message.isProbe() || !probeRepliesEnabled) {
-            return;
-        }
-        if (!allowReply(source.getHostAddress())) {
-            return;
-        }
+    }
+
+    /** One unreachable network must not stop the others, so errors stay with their target. */
+    private void send(DatagramSocket socket, byte[] payload, InetSocketAddress target) {
+        String key = target.toString();
         try {
-            byte[] payload = currentAnnounce();
-            DatagramPacket reply = new DatagramPacket(
-                    payload, payload.length, source, packet.getPort());
-            current.send(reply);
+            socket.send(new DatagramPacket(payload, payload.length, target));
+            sendErrors.remove(key);
         } catch (Exception e) {
-            logSendError(e);
-        }
-    }
-
-    private void sendAnnounce() throws Exception {
-        DatagramSocket current = socket;
-        if (current == null || current.isClosed()) {
-            return;
-        }
-        byte[] payload = currentAnnounce();
-        for (InetSocketAddress target : announceTargets()) {
-            DatagramPacket packet = new DatagramPacket(payload, payload.length, target);
-            current.send(packet);
-        }
-        lastSendError = null;
-    }
-
-    private void sendBye(DatagramSocket current, String byeId) {
-        try {
-            byte[] payload = DiscoveryProtocol.bye(byeId);
-            for (InetSocketAddress target : announceTargets()) {
-                current.send(new DatagramPacket(payload, payload.length, target));
+            if (!socket.isClosed()) {
+                logSendError(key, e);
             }
-        } catch (Exception e) {
-            logSendError(e);
         }
     }
 
@@ -334,42 +323,24 @@ public class DiscoveryService {
     }
 
     private List<InetSocketAddress> announceTargets() {
-        List<InetSocketAddress> targets = new ArrayList<>();
-        int destPort = options.announcePort > 0 ? options.announcePort : boundPort();
         if (options.loopback) {
-            try {
-                int port = options.announcePort > 0 ? options.announcePort : destPort;
-                if (port > 0) {
-                    targets.add(new InetSocketAddress(InetAddress.getLoopbackAddress(), port));
-                }
-            } catch (Exception ignored) {
-            }
-            return targets;
+            int port = options.announcePort > 0 ? options.announcePort : boundPort();
+            return port > 0 ? List.of(new InetSocketAddress(InetAddress.getLoopbackAddress(), port)) : List.of();
         }
+        List<InetSocketAddress> found = new ArrayList<>();
         try {
-            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
-            if (interfaces == null) {
-                return targets;
-            }
-            for (NetworkInterface ni : Collections.list(interfaces)) {
-                if (!LanInterfaceFilter.isEligible(ni)) {
-                    continue;
-                }
+            for (NetworkInterface ni : LanInterfaceFilter.lanInterfaces()) {
                 for (InterfaceAddress address : ni.getInterfaceAddresses()) {
-                    if (address == null || !(address.getAddress() instanceof Inet4Address)) {
-                        continue;
+                    if (address != null && address.getAddress() instanceof Inet4Address
+                            && address.getBroadcast() != null) {
+                        found.add(new InetSocketAddress(address.getBroadcast(), DiscoveryProtocol.DEFAULT_PORT));
                     }
-                    InetAddress broadcast = address.getBroadcast();
-                    if (broadcast == null) {
-                        continue;
-                    }
-                    targets.add(new InetSocketAddress(broadcast, DiscoveryProtocol.DEFAULT_PORT));
                 }
             }
         } catch (Exception e) {
-            logSendError(e);
+            logSendError("interfaces", e);
         }
-        return targets;
+        return found;
     }
 
     private boolean allowReply(String source) {
@@ -382,64 +353,42 @@ public class DiscoveryService {
         return true;
     }
 
-    private void logSendError(Exception e) {
+    private void logSendError(String target, Exception e) {
         String message = e.toString();
-        if (message.equals(lastSendError)) {
-            return;
-        }
-        lastSendError = message;
-        log.warn("TV discovery send failed (will retry): {}", message);
-    }
-
-    private void closeSocket() {
-        DatagramSocket current = socket;
-        socket = null;
-        if (current != null) {
-            current.close();
+        if (!message.equals(sendErrors.put(target, message))) {
+            log.warn("TV discovery could not reach {} (will retry): {}", target, message);
         }
     }
 
-    private static void sleepQuietly(long ms) {
-        try {
-            Thread.sleep(ms);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+    private static Thread daemon(Runnable task, String name) {
+        Thread thread = new Thread(task, name);
+        thread.setDaemon(true);
+        return thread;
+    }
+
+    /** One bound socket and the threads that use it. */
+    private static final class Session {
+        private final DatagramSocket socket;
+        private final boolean probeReplies;
+        private volatile boolean active = true;
+
+        private Session(DatagramSocket socket, boolean probeReplies) {
+            this.socket = socket;
+            this.probeReplies = probeReplies;
         }
     }
 
-    record Options(int port, boolean loopback, int announcePort, long announceIntervalMs) {
+    record Options(int port, boolean loopback, int announcePort, long announceIntervalMs, long rebindIntervalMs) {
         static Options from(Environment environment) {
             int port = environment.getProperty("crewcast.discovery.port", Integer.class, DiscoveryProtocol.DEFAULT_PORT);
             boolean loopback = environment.getProperty("crewcast.discovery.loopback", Boolean.class, false);
             int announcePort = environment.getProperty("crewcast.discovery.announce-port", Integer.class, 0);
             long interval = environment.getProperty("crewcast.discovery.announce-interval-ms", Long.class, 2000L);
-            return new Options(port, loopback, announcePort, Math.max(interval, 50));
-        }
-
-        static Options fromEnvironment() {
-            int port = parseInt(System.getProperty("crewcast.discovery.port"), DiscoveryProtocol.DEFAULT_PORT);
-            boolean loopback = Boolean.parseBoolean(System.getProperty("crewcast.discovery.loopback", "false"));
-            int announcePort = parseInt(System.getProperty("crewcast.discovery.announce-port"), 0);
-            long interval = parseInt(System.getProperty("crewcast.discovery.announce-interval-ms"), 2000);
-            return new Options(port, loopback, announcePort, Math.max(interval, 50));
+            return new Options(port, loopback, announcePort, Math.max(interval, 50), 30_000L);
         }
 
         static Options loopback(int port) {
-            return new Options(port, true, 0, 200);
+            return new Options(port, true, 0, 200, 200);
         }
-
-        private static int parseInt(String raw, int fallback) {
-            if (raw == null || raw.isBlank()) {
-                return fallback;
-            }
-            try {
-                return Integer.parseInt(raw.trim());
-            } catch (NumberFormatException e) {
-                return fallback;
-            }
-        }
-    }
-
-    private record BindResult(DatagramSocket socket, boolean probeReplies) {
     }
 }

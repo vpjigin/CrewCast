@@ -9,6 +9,7 @@ import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -96,6 +97,85 @@ class DiscoveryServiceTest extends CrewcastSpringTestBase {
     }
 
     @Test
+    void probeRepliesReturnOncePortIsFree() throws Exception {
+        int port = freePort();
+        DatagramSocket occupier = new DatagramSocket(new InetSocketAddress(InetAddress.getLoopbackAddress(), port));
+        try {
+            service = newService(port, true);
+            service.start();
+            awaitRunning(service);
+            assertFalse(service.probeRepliesEnabled());
+        } finally {
+            occupier.close();
+        }
+        awaitTrue(service::probeRepliesEnabled);
+        assertEquals(port, service.boundPort());
+    }
+
+    @Test
+    void quickStopStartKeepsPortAndProbeReplies() throws Exception {
+        int port = freePort();
+        service = newService(port, true);
+        service.start();
+        awaitRunning(service);
+        for (int i = 0; i < 25; i++) {
+            service.stop();
+            service.start();
+            awaitRunning(service);
+            assertEquals(port, service.boundPort());
+            assertTrue(service.probeRepliesEnabled());
+        }
+    }
+
+    @Test
+    void failingTargetDoesNotStopOthers() throws Exception {
+        try (DatagramSocket tv = new DatagramSocket(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0))) {
+            tv.setSoTimeout(2000);
+            var broken = InetSocketAddress.createUnresolved("unreachable.invalid", 47821);
+            var working = (InetSocketAddress) tv.getLocalSocketAddress();
+            service = new DiscoveryService(DiscoveryService.Options.loopback(freePort()),
+                    () -> true, () -> 54321, () -> 3, () -> List.of(broken, working));
+            service.start();
+            assertTrue(receive(tv).isAnnounce());
+
+            service.stop();
+            DiscoveryProtocol.Parsed last = receive(tv);
+            while (last.isAnnounce()) {
+                last = receive(tv);
+            }
+            assertTrue(last.isBye());
+        }
+    }
+
+    @Test
+    void byeIsSentBeforeAwaitStoppedReturns() throws Exception {
+        try (DatagramSocket tv = new DatagramSocket(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0))) {
+            var target = (InetSocketAddress) tv.getLocalSocketAddress();
+            service = new DiscoveryService(DiscoveryService.Options.loopback(freePort()),
+                    () -> true, () -> 54321, () -> 3, () -> List.of(target));
+            service.start();
+            awaitRunning(service);
+            service.stop();
+            service.awaitStopped(2000);
+            assertFalse(service.isSocketOpen());
+            tv.setSoTimeout(200);
+            boolean bye = false;
+            while (!bye) {
+                bye = receive(tv).isBye();
+            }
+        }
+    }
+
+    @Test
+    void ipAddressIsNotUsedAsName() {
+        assertEquals("Crewcast", DiscoveryIdentity.displayName("192.168.1.20", null, " "));
+        assertEquals("Crewcast", DiscoveryIdentity.displayName("fe80::1", null, null));
+        assertEquals("STUDY-PC", DiscoveryIdentity.displayName("10.0.0.4", "STUDY-PC", null));
+        assertEquals("Jigins-MacBook", DiscoveryIdentity.displayName("Jigins-MacBook.local", null, null));
+        assertEquals(40, DiscoveryIdentity.displayName("a".repeat(60)).length());
+    }
+
+    @Test
     void disabledSettingOpensNoSocket() throws Exception {
         service = newService(freePort(), false);
         service.start();
@@ -127,6 +207,24 @@ class DiscoveryServiceTest extends CrewcastSpringTestBase {
             TimeUnit.MILLISECONDS.sleep(20);
         }
         throw new AssertionError("discovery did not start");
+    }
+
+    private static void awaitTrue(java.util.function.BooleanSupplier condition) throws Exception {
+        long deadline = System.currentTimeMillis() + 3000;
+        while (System.currentTimeMillis() < deadline) {
+            if (condition.getAsBoolean()) {
+                return;
+            }
+            TimeUnit.MILLISECONDS.sleep(20);
+        }
+        throw new AssertionError("condition not met in time");
+    }
+
+    private static DiscoveryProtocol.Parsed receive(DatagramSocket socket) throws Exception {
+        byte[] buf = new byte[DiscoveryProtocol.MAX_BYTES];
+        DatagramPacket packet = new DatagramPacket(buf, buf.length);
+        socket.receive(packet);
+        return DiscoveryProtocol.parse(packet.getData(), packet.getLength()).orElseThrow();
     }
 
     private static void send(DatagramSocket client, int port, byte[] payload) throws Exception {

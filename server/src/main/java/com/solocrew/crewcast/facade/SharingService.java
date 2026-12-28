@@ -54,6 +54,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class SharingService implements CloudflaredListener, FfmpegDownloadListener {
 
     private static final Logger log = LoggerFactory.getLogger(SharingService.class);
+    /** On quit, how long to wait for TVs to be told this computer is going away. */
+    private static final long DISCOVERY_BYE_TIMEOUT_MS = 300;
 
     private final ShareRegistry shareRegistry;
     private final SettingsStore settingsStore;
@@ -744,6 +746,7 @@ public class SharingService implements CloudflaredListener, FfmpegDownloadListen
 
     public void shutdown() {
         stopSharing();
+        discoveryService.awaitStopped(DISCOVERY_BYE_TIMEOUT_MS);
         audioFixService.cancelAllJobs(true);
         cloudflaredManager.removeListener(this);
     }

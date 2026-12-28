@@ -2,6 +2,10 @@ package com.solocrew.crewcast.system;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.function.Function;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -52,6 +56,36 @@ class LanInterfaceFilterTest {
         assertFalse(windows("eth6", "VMware Network Adapter"));
         assertTrue(windows("eth7", "Intel Ethernet"));
         assertTrue(windows("bridge0", "bridge0"));
+    }
+
+    @Test
+    void hyperVSwitchIsUsedWhenItIsTheOnlyRealAdapter() {
+        var hyperV = adapter("eth4", "Hyper-V Virtual Ethernet Adapter #2", true);
+        var unplugged = adapter("eth7", "Intel Ethernet", false);
+        assertEquals(List.of(hyperV), select(List.of(hyperV, unplugged), true));
+    }
+
+    @Test
+    void realAdapterWinsOverHyperV() {
+        var hyperV = adapter("eth4", "Hyper-V Virtual Ethernet Adapter", true);
+        var wifi = adapter("wlan1", "Intel Wi-Fi 6", true);
+        assertEquals(List.of(wifi), select(List.of(hyperV, wifi), true));
+    }
+
+    @Test
+    void fallbackStillSkipsDockerAndMacTunnels() {
+        assertEquals(List.of(), select(List.of(
+                adapter("docker0", "docker0", true),
+                adapter("utun3", "utun3", true),
+                adapter("vmnet8", "vmnet8", true)), false));
+    }
+
+    private static LanInterfaceFilter.Adapter adapter(String name, String displayName, boolean privateIpv4) {
+        return new LanInterfaceFilter.Adapter(name, displayName, true, false, false, false, privateIpv4);
+    }
+
+    private static List<LanInterfaceFilter.Adapter> select(List<LanInterfaceFilter.Adapter> all, boolean windows) {
+        return LanInterfaceFilter.select(all, Function.identity(), windows);
     }
 
     private static boolean windows(String name, String displayName) {

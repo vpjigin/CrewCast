@@ -12,8 +12,13 @@ import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 final class DiscoveryIdentity {
+
+    private static final String FALLBACK_NAME = "Crewcast";
+    private static final int MAX_NAME_LENGTH = 40;
+    private static final Pattern IPV4 = Pattern.compile("\\d{1,3}(\\.\\d{1,3}){3}");
 
     private DiscoveryIdentity() {
     }
@@ -45,27 +50,32 @@ final class DiscoveryIdentity {
             host = InetAddress.getLocalHost().getHostName();
         } catch (Exception ignored) {
         }
-        if (host == null || host.isBlank()) {
-            host = System.getenv("COMPUTERNAME");
+        return displayName(host, System.getenv("COMPUTERNAME"), System.getenv("HOSTNAME"));
+    }
+
+    /** First candidate that is a real name; bare IP addresses and blanks are skipped. */
+    static String displayName(String... candidates) {
+        for (String candidate : candidates) {
+            String name = clean(candidate);
+            if (!name.isEmpty()) {
+                return name;
+            }
         }
-        if (host == null || host.isBlank()) {
-            host = System.getenv("HOSTNAME");
-        }
+        return FALLBACK_NAME;
+    }
+
+    private static String clean(String host) {
         if (host == null) {
-            return "Crewcast";
+            return "";
         }
-        host = host.trim();
-        if (host.toLowerCase(Locale.ROOT).endsWith(".local")) {
-            host = host.substring(0, host.length() - ".local".length());
+        String name = host.trim();
+        if (name.toLowerCase(Locale.ROOT).endsWith(".local")) {
+            name = name.substring(0, name.length() - ".local".length()).trim();
         }
-        host = host.trim();
-        if (host.isBlank()) {
-            return "Crewcast";
+        if (name.contains(":") || IPV4.matcher(name).matches()) {
+            return "";
         }
-        if (host.length() > 40) {
-            host = host.substring(0, 40);
-        }
-        return host;
+        return name.length() > MAX_NAME_LENGTH ? name.substring(0, MAX_NAME_LENGTH) : name;
     }
 
     private static boolean isUuid(String value) {

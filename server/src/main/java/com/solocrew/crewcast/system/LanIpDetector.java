@@ -21,14 +21,7 @@ public final class LanIpDetector {
     public static List<String> allLanIps() {
         List<String> out = new ArrayList<>();
         try {
-            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
-            if (interfaces == null) {
-                return out;
-            }
-            for (NetworkInterface ni : Collections.list(interfaces)) {
-                if (!LanInterfaceFilter.isEligible(ni)) {
-                    continue;
-                }
+            for (NetworkInterface ni : LanInterfaceFilter.lanInterfaces()) {
                 Enumeration<InetAddress> addrs = ni.getInetAddresses();
                 for (InetAddress addr : Collections.list(addrs)) {
                     if (!(addr instanceof Inet4Address) || addr.isLoopbackAddress() || addr.isLinkLocalAddress()) {
