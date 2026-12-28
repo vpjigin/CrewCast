@@ -45,6 +45,7 @@ public class DiscoveryService {
     private static final Logger log = LoggerFactory.getLogger(DiscoveryService.class);
     private static final long VIDEO_COUNT_CACHE_MS = 10_000L;
     private static final long REPLY_INTERVAL_MS = 1_000L;
+    private static final long CLOSE_WAIT_MS = 500L;
 
     private final Options options;
     private final BooleanSupplier enabled;
@@ -193,7 +194,7 @@ public class DiscoveryService {
         try {
             sendToAll(current.socket, DiscoveryProtocol.bye(instanceId));
         } finally {
-            current.socket.close();
+            current.close();
         }
     }
 
@@ -210,7 +211,7 @@ public class DiscoveryService {
             Session replacement = new Session(openSocket(options.port), true);
             fallback.active = false;
             begin(replacement);
-            fallback.socket.close();
+            fallback.close();
             log.info("UDP port {} is free again; TV discovery is fully working", options.port);
         } catch (Exception e) {
             scheduleRebind(fallback);
@@ -219,9 +220,9 @@ public class DiscoveryService {
 
     private void begin(Session started) {
         session = started;
-        daemon(() -> announceLoop(started), "crewcast-discovery-announce").start();
+        started.run(daemon(() -> announceLoop(started), "crewcast-discovery-announce"));
         if (started.probeReplies) {
-            daemon(() -> receiveLoop(started), "crewcast-discovery-receive").start();
+            started.run(daemon(() -> receiveLoop(started), "crewcast-discovery-receive"));
         }
     }
 
@@ -370,11 +371,35 @@ public class DiscoveryService {
     private static final class Session {
         private final DatagramSocket socket;
         private final boolean probeReplies;
+        /** Only touched on the lifecycle thread. */
+        private final List<Thread> threads = new ArrayList<>();
         private volatile boolean active = true;
 
         private Session(DatagramSocket socket, boolean probeReplies) {
             this.socket = socket;
             this.probeReplies = probeReplies;
+        }
+
+        private void run(Thread thread) {
+            threads.add(thread);
+            thread.start();
+        }
+
+        /**
+         * Closes the socket and waits for its threads. The system only frees the port once no thread is
+         * using the socket any more, so returning earlier would make a quick restart lose the port.
+         */
+        private void close() {
+            active = false;
+            socket.close();
+            try {
+                for (Thread thread : threads) {
+                    thread.interrupt();
+                    thread.join(CLOSE_WAIT_MS);
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 

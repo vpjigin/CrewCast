@@ -121,6 +121,8 @@ class DiscoveryServiceTest extends CrewcastSpringTestBase {
         for (int i = 0; i < 25; i++) {
             service.stop();
             service.start();
+            // Until the stop has run, the old socket still looks like a running service.
+            service.awaitStopped(3000);
             awaitRunning(service);
             assertEquals(port, service.boundPort());
             assertTrue(service.probeRepliesEnabled());
