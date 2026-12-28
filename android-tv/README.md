@@ -3,8 +3,9 @@
 Finds computers that are sharing with Crewcast on the same network, and plays their videos on the TV. It
 plays the **original files**, MKV included, so nothing is converted or copied first.
 
-> Pairing isn't built yet. Until it is, turn on **Settings → Allow same‑Wi‑Fi access** in Crewcast on the
-> computer. That lets every device on your network open the shared videos.
+The first time you choose a computer, the TV shows a 4‑digit code. Click **Allow** on the computer if it shows the
+same one. You only do this once. To take a TV's access away, remove it in Crewcast on the computer under
+**Settings → Paired TVs**.
 
 ## Build and install
 
@@ -52,12 +53,13 @@ something. Subtitles inside the file work; separate `.srt` files next to it aren
 |--------|--------------|
 | `discovery/` | Finds computers over UDP, as described in [docs/TV-PROTOCOL.md](../docs/TV-PROTOCOL.md) |
 | `net/` | Reads folders from the computer. Refuses every address outside a home network |
-| `ui/` | The find, address and browse screens |
+| `pairing/` | Asks the computer to let this TV in, and keeps the key it gets |
+| `ui/` | The find, address, pairing and browse screens |
 | `player/` | Playback with Media3 ExoPlayer, and the controls |
 
 This is its own Gradle project. It isn't part of the Maven build of the computer app.
 
 ## Privacy
 
-The app talks only to computers on your own network. It has no accounts, analytics or ads. The only thing it
-saves is the last address you typed in.
+The app talks only to computers on your own network. It has no accounts, analytics or ads. It saves the
+last address you typed in, a random ID for this TV, and the key from each computer it is paired with.

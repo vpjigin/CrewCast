@@ -5,6 +5,7 @@ import com.solocrew.crewcast.access.ClientIpResolver;
 import com.solocrew.crewcast.access.LanAddressChecker;
 import com.solocrew.crewcast.access.SharingState;
 import com.solocrew.crewcast.settings.SettingsStore;
+import com.solocrew.crewcast.tv.PairedTvStore;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -16,17 +17,25 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.regex.Pattern;
 
 public class AccessTokenFilter extends OncePerRequestFilter {
+
+    static final String TV_HEADER = "X-Crewcast-TV";
+    private static final String BEARER = "Bearer ";
+    private static final Pattern PAIRING_PATHS = Pattern.compile("/api/tv/(info|pair|pair/[0-9a-f]{32})");
 
     private final AccessSession accessSession;
     private final SettingsStore settingsStore;
     private final SharingState sharingState;
+    private final PairedTvStore pairedTvStore;
 
-    public AccessTokenFilter(AccessSession accessSession, SettingsStore settingsStore, SharingState sharingState) {
+    public AccessTokenFilter(AccessSession accessSession, SettingsStore settingsStore, SharingState sharingState,
+                             PairedTvStore pairedTvStore) {
         this.accessSession = accessSession;
         this.settingsStore = settingsStore;
         this.sharingState = sharingState;
+        this.pairedTvStore = pairedTvStore;
     }
 
     @Override
@@ -36,6 +45,11 @@ public class AccessTokenFilter extends OncePerRequestFilter {
         if (!sharingState.isSharingActive()) {
             AccessDenialLogger.log503SharingOff(request);
             response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Sharing is off");
+            return;
+        }
+
+        if (isHomeNetworkRequest(request) && (isPairingRequest(request) || isPairedTv(request))) {
+            filterChain.doFilter(request, response);
             return;
         }
 
@@ -64,6 +78,27 @@ public class AccessTokenFilter extends OncePerRequestFilter {
         AccessDenialLogger.Reason reason = classifyDenial(queryToken, cookieToken, settings.isAllowSameWifiAccess(), clientIp, tunnel);
         AccessDenialLogger.log403(reason, request);
         response.sendError(HttpServletResponse.SC_FORBIDDEN, "Access denied");
+    }
+
+    private static boolean isHomeNetworkRequest(HttpServletRequest request) {
+        return !ClientIpResolver.isTunnelRequest(request)
+                && LanAddressChecker.isPrivateLanAddress(ClientIpResolver.clientIp(request));
+    }
+
+    /**
+     * What a TV may use before it is paired. The header keeps web pages out: a browser won't send it to
+     * another site without asking first, and Crewcast never agrees to that.
+     */
+    private static boolean isPairingRequest(HttpServletRequest request) {
+        return "1".equals(request.getHeader(TV_HEADER))
+                && PAIRING_PATHS.matcher(request.getRequestURI()).matches();
+    }
+
+    private boolean isPairedTv(HttpServletRequest request) {
+        String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
+        return authorization != null
+                && authorization.startsWith(BEARER)
+                && pairedTvStore.findByToken(authorization.substring(BEARER.length()).trim()).isPresent();
     }
 
     private static AccessDenialLogger.Reason classifyDenial(String queryToken, String cookieToken,

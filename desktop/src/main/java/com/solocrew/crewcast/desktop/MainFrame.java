@@ -37,6 +37,7 @@ import com.solocrew.crewcast.facade.SharingService;
 import com.solocrew.crewcast.media.FfmpegAudioSupport;
 import com.solocrew.crewcast.media.FfmpegPromptPolicy;
 import com.solocrew.crewcast.facade.SharingUiListener;
+import com.solocrew.crewcast.tv.PairingRequest;
 import com.solocrew.crewcast.facade.TunnelState;
 import com.solocrew.crewcast.facade.ViewerView;
 import com.solocrew.crewcast.settings.AppSettings;
@@ -87,6 +88,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class MainFrame extends JFrame implements SharingUiListener {
+
+    private final java.util.Map<String, PairTvDialog> pairTvDialogs = new java.util.HashMap<>();
 
     private static final Logger LOG = Logger.getLogger(MainFrame.class.getName());
 
@@ -1930,6 +1933,28 @@ public class MainFrame extends JFrame implements SharingUiListener {
     @Override
     public void onViewersChanged(List<ViewerView> viewers) {
         SwingUtilities.invokeLater(() -> refreshViewersList(viewers));
+    }
+
+    @Override
+    public void onTvPairingRequest(PairingRequest request) {
+        SwingUtilities.invokeLater(() -> {
+            if (sharingService == null) {
+                return;
+            }
+            PairTvDialog dialog = new PairTvDialog(this, request, allow -> sharingService.answerPairing(request.requestId(), allow));
+            pairTvDialogs.put(request.requestId(), dialog);
+            dialog.showInFront();
+        });
+    }
+
+    @Override
+    public void onTvPairingEnded(String requestId) {
+        SwingUtilities.invokeLater(() -> {
+            PairTvDialog dialog = pairTvDialogs.remove(requestId);
+            if (dialog != null) {
+                dialog.dispose();
+            }
+        });
     }
 
     @Override

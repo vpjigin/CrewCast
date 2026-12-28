@@ -14,7 +14,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
-final class DiscoveryIdentity {
+/** Who this computer is to TVs: an ID that never changes, and a name people recognise. */
+public final class DiscoveryIdentity {
 
     private static final String FALLBACK_NAME = "Crewcast";
     private static final int MAX_NAME_LENGTH = 40;
@@ -23,7 +24,7 @@ final class DiscoveryIdentity {
     private DiscoveryIdentity() {
     }
 
-    static String loadOrCreateInstanceId() {
+    public static synchronized String loadOrCreateInstanceId() {
         Path path = CrewcastPaths.instanceIdFile();
         try {
             if (Files.isRegularFile(path)) {
@@ -44,7 +45,7 @@ final class DiscoveryIdentity {
         }
     }
 
-    static String computerName() {
+    public static String computerName() {
         String host = null;
         try {
             host = InetAddress.getLocalHost().getHostName();

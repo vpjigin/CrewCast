@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.solocrew.crewcast.tv.net.Computer
-import com.solocrew.crewcast.tv.net.CrewcastApi
 import com.solocrew.crewcast.tv.net.CrewcastException
 import com.solocrew.crewcast.tv.net.Folder
 import com.solocrew.crewcast.tv.net.Problem
@@ -22,7 +21,10 @@ sealed interface Screen {
     data object EnterAddress : Screen
 
     /** One folder, or everything shared. Remembers where the remote was, for coming back to it. */
-    class Browse(val computer: Computer, val folder: Folder?) : Screen {
+    class Browse(computer: Computer, val folder: Folder?) : Screen {
+        /** Changes once, when a typed address turns out to be a computer with its own name. */
+        var computer by mutableStateOf(computer)
+            internal set
         var state by mutableStateOf<BrowseState>(BrowseState.Loading)
         var focusedKey by mutableStateOf<String?>(null)
         val shelvesScroll = LazyListState()
@@ -37,14 +39,17 @@ sealed interface Screen {
 
 sealed interface BrowseState {
     data object Loading : BrowseState
+    /** The computer has to let this TV in first. */
+    data object NotPaired : BrowseState
     data class Failed(val problem: Problem) : BrowseState
     data class Loaded(val content: BrowseContent) : BrowseState
 }
 
-class AppState(private val load: suspend (Computer, Folder?) -> BrowseContent) : ViewModel() {
-
-    @Suppress("unused") // Used by the default ViewModel factory.
-    constructor() : this(FolderLoader(CrewcastApi())::load)
+class AppState(
+    private val load: suspend (Computer, Folder?) -> BrowseContent,
+    private val identify: suspend (Computer) -> Computer = { it },
+    private val forgetKey: (Computer) -> Unit = {},
+) : ViewModel() {
 
     private val stack = mutableStateListOf<Screen>(Screen.Find)
 
@@ -75,9 +80,15 @@ class AppState(private val load: suspend (Computer, Folder?) -> BrowseContent) :
         screen.state = BrowseState.Loading
         screen.job = viewModelScope.launch {
             screen.state = try {
+                if (screen.computer.isTyped) screen.computer = identify(screen.computer)
                 BrowseState.Loaded(load(screen.computer, screen.folder))
             } catch (e: CrewcastException) {
-                BrowseState.Failed(e.problem)
+                if (e.problem == Problem.ACCESS_OFF) {
+                    forgetKey(screen.computer)
+                    BrowseState.NotPaired
+                } else {
+                    BrowseState.Failed(e.problem)
+                }
             }
         }
     }

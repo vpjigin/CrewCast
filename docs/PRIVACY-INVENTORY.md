@@ -10,6 +10,7 @@ For user-facing language, see `PRIVACY.md` (draft).
 | Share paths & app settings (`settings.json`) | Disk: `~/.crewcast/settings.json` (mode **600** on Unix) | Remember folders/files, tunnel prefs, optional cloudflared path | On save / at exit | Required for persistent shares |
 | Discovery `instanceId` | Disk: `~/.crewcast/instance-id` (mode **600** on Unix) | Stable ID so TVs can recognise this computer across announcements | Created on first discovery start | Optional (“Let TVs find this computer”) |
 | TV discovery announcements | UDP broadcast on the local Wi‑Fi, port **47821** | Let TVs find this computer while sharing | Every 2 s while sharing and discovery are on; `bye` on stop | Optional setting; default on |
+| Paired TVs | Disk: `~/.crewcast/paired-tvs.json` (mode **600** on Unix) | Let a TV watch without asking every time | When you click Allow; ends when you remove the TV | Optional |
 | Session access key (`?t=` / cookie) | **Memory only** (`AccessSession`) | Gate access while sharing | Regenerated each time sharing starts | Can disable “require private key” |
 | Transcoded audio cache files | Disk: `~/.crewcast/cache/` | Faster replay of browser-compatible audio | When audio fix prepares tracks | Optional feature |
 | cloudflared binary | Disk: `~/.crewcast/bin/cloudflared` | Public tunnel without separate install | First tunnel use if not on `PATH` / not configured | Optional (LAN-only / `--no-tunnel`) |
@@ -23,6 +24,7 @@ For user-facing language, see `PRIVACY.md` (draft).
 
 - **Settings** — JSON under `~/.crewcast/settings.json` (share entries, preferences, optional `cloudflaredBinaryPath`). Legacy `accessToken` / similar keys in old files are **ignored on load** and **removed on next save**. File permissions are restricted to owner read/write on Unix.
 - **Discovery instanceId** — Random UUID in `~/.crewcast/instance-id`, owner-only on Unix. Used only in LAN discovery packets.
+- **Paired TVs** — For each TV: the random ID it made for itself, its name, a SHA-256 hash of its key, and the date. The key itself is only on the TV.
 - **Discovery broadcasts** — While sharing, UDP JSON may include `v`, `app`, `type`, `instanceId`, computer `name`, `httpPort`, and `videoCount`. Access keys, links, file names, and paths are never broadcast.
 - **Cache** — Transcoded MP4 fragments under `~/.crewcast/cache/` when audio fix is used.
 - **Binaries** — Downloaded `cloudflared` under `~/.crewcast/bin/` when applicable (verified via GitHub release **digest** metadata over HTTPS).
@@ -46,7 +48,7 @@ For user-facing language, see `PRIVACY.md` (draft).
 - No Solocrew-operated telemetry or cloud library index.
 - No third-party analytics in the web player.
 - No persistent viewer history on disk.
-- No session access keys on disk.
+- No session access keys on disk, and no TV keys (only their hashes).
 
 ## Logging
 

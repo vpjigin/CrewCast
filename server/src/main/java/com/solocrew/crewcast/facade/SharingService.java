@@ -31,6 +31,11 @@ import com.solocrew.crewcast.system.KeepAwakeManager;
 import com.solocrew.crewcast.system.LanIpDetector;
 import com.solocrew.crewcast.tunnel.CloudflaredListener;
 import com.solocrew.crewcast.tunnel.CloudflaredManager;
+import com.solocrew.crewcast.tv.PairedTv;
+import com.solocrew.crewcast.tv.PairedTvStore;
+import com.solocrew.crewcast.tv.PairingListener;
+import com.solocrew.crewcast.tv.PairingRequest;
+import com.solocrew.crewcast.tv.PairingService;
 import com.solocrew.crewcast.viewers.ViewerRecord;
 import com.solocrew.crewcast.viewers.ViewerRegistry;
 import com.solocrew.crewcast.web.ServerPortHolder;
@@ -71,6 +76,8 @@ public class SharingService implements CloudflaredListener, FfmpegDownloadListen
     private final FfmpegDownloader ffmpegDownloader;
     private final SubtitleService subtitleService;
     private final DiscoveryService discoveryService;
+    private final PairingService pairingService;
+    private final PairedTvStore pairedTvStore;
 
     private final List<SharingUiListener> listeners = new CopyOnWriteArrayList<>();
 
@@ -88,7 +95,9 @@ public class SharingService implements CloudflaredListener, FfmpegDownloadListen
             FfmpegManager ffmpegManager,
             FfmpegDownloader ffmpegDownloader,
             SubtitleService subtitleService,
-            DiscoveryService discoveryService) {
+            DiscoveryService discoveryService,
+            PairingService pairingService,
+            PairedTvStore pairedTvStore) {
         this.shareRegistry = shareRegistry;
         this.settingsStore = settingsStore;
         this.accessSession = accessSession;
@@ -103,6 +112,8 @@ public class SharingService implements CloudflaredListener, FfmpegDownloadListen
         this.ffmpegDownloader = ffmpegDownloader;
         this.subtitleService = subtitleService;
         this.discoveryService = discoveryService;
+        this.pairingService = pairingService;
+        this.pairedTvStore = pairedTvStore;
     }
 
     @PostConstruct
@@ -111,6 +122,34 @@ public class SharingService implements CloudflaredListener, FfmpegDownloadListen
         ffmpegDownloader.addListener(this);
         cloudflaredManager.setProtocol(settingsStore.getSettings().getTunnelProtocol());
         compatFixService.addProgressListener(this::notifyCompatPrepChanged);
+        pairingService.addListener(new PairingListener() {
+            @Override
+            public void onPairingRequest(PairingRequest request) {
+                listeners.forEach(l -> l.onTvPairingRequest(request));
+            }
+
+            @Override
+            public void onPairingEnded(String requestId) {
+                listeners.forEach(l -> l.onTvPairingEnded(requestId));
+            }
+        });
+    }
+
+    /** The owner's answer to a TV. Returns false if the TV had already given up. */
+    public boolean answerPairing(String requestId, boolean allow) {
+        return pairingService.decide(requestId, allow);
+    }
+
+    public boolean answerPairingByCode(String code, boolean allow) {
+        return pairingService.decideByCode(code, allow);
+    }
+
+    public List<PairedTv> pairedTvs() {
+        return pairedTvStore.list();
+    }
+
+    public void removePairedTv(String id) {
+        pairedTvStore.remove(id);
     }
 
     private void notifyCompatPrepChanged() {
@@ -655,6 +694,7 @@ public class SharingService implements CloudflaredListener, FfmpegDownloadListen
             log.warn("TV discovery failed to stop: {}", e.toString());
         }
         sharingState.setSharingActive(false);
+        pairingService.reset();
         cloudflaredManager.stop();
         keepAwakeManager.stop();
         audioFixService.onSharingStopped();

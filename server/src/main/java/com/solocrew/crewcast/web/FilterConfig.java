@@ -5,6 +5,7 @@ import com.solocrew.crewcast.access.SharingState;
 import com.solocrew.crewcast.settings.SettingsStore;
 import com.solocrew.crewcast.facade.SharingService;
 import com.solocrew.crewcast.share.ShareRegistry;
+import com.solocrew.crewcast.tv.PairedTvStore;
 import com.solocrew.crewcast.viewers.ViewerRegistry;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -16,8 +17,8 @@ public class FilterConfig {
 
     @Bean
     public AccessTokenFilter accessTokenFilter(AccessSession accessSession, SettingsStore settingsStore,
-                                               SharingState sharingState) {
-        return new AccessTokenFilter(accessSession, settingsStore, sharingState);
+                                               SharingState sharingState, PairedTvStore pairedTvStore) {
+        return new AccessTokenFilter(accessSession, settingsStore, sharingState, pairedTvStore);
     }
 
     @Bean

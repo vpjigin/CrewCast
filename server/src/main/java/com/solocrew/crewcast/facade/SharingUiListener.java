@@ -1,5 +1,7 @@
 package com.solocrew.crewcast.facade;
 
+import com.solocrew.crewcast.tv.PairingRequest;
+
 import java.util.List;
 
 public interface SharingUiListener {
@@ -36,5 +38,12 @@ public interface SharingUiListener {
     }
 
     default void onCompatPrepChanged() {
+    }
+
+    default void onTvPairingRequest(PairingRequest request) {
+    }
+
+    /** The request was answered, cancelled on the TV, or ran out of time. */
+    default void onTvPairingEnded(String requestId) {
     }
 }

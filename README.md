@@ -267,12 +267,12 @@ Shared folders expose **every file type** for download. On the web library you c
 
 When **Require private key** is on, the **`t` query parameter** is the access key for this sharing session — treat it like a password. With the key off, anyone who has the link can open the library and watch **while sharing is on**.
 
-- **New link** (desktop) — generates a new access key; old links (and the 7‑day browser cookie set after a valid key) stop working. Restarting sharing also rotates the key.
+- **New link** (desktop) — generates a new access key; old links (and the 7‑day browser cookie set after a valid key) stop working. Restarting sharing also rotates the key. Paired TVs aren't affected.
 - **Stop sharing** — ends the session; links return **503 Sharing is off** until you start again
 
 By default, **Require private key** is on and **Allow same‑Wi‑Fi access** is off. When same‑Wi‑Fi access is on, devices on your network can open the link without the key; tunnel visitors always need the key when it is required. After a successful key, the browser keeps a 7‑day access cookie so later visits without `?t=` still work until **New link** or a new sharing session.
 
-While sharing is on, Crewcast can announce itself to TVs on the same Wi‑Fi over **UDP port 47821**. The announcement includes this computer’s name, the HTTP port, and a video count — never the access key, links, or file names. **Settings → Let TVs find this computer** is on by default and only affects discovery; it does not change who can open shared files. Allow inbound/outbound UDP 47821 in the firewall if TVs should find this computer. Guest or client-isolated Wi‑Fi often blocks device-to-device traffic, so discovery and playback on those networks may not work even when both devices are “on Wi‑Fi”.
+While sharing is on, Crewcast can announce itself to TVs on the same Wi‑Fi over **UDP port 47821**. The announcement includes this computer’s name, the HTTP port, and a video count — never the access key, links, or file names. **Settings → Let TVs find this computer** is on by default and only affects discovery; it does not change who can open shared files. Allow inbound/outbound UDP 47821 in the firewall if TVs should find this computer. A TV that isn't paired yet shows a 4‑digit code, and you click **Allow** on this computer if the codes match (headless: type `allow 1234`). It can then watch whenever you share, on this network only, until you click **Remove** under **Settings → Paired TVs**. Guest or client-isolated Wi‑Fi often blocks device-to-device traffic, so discovery and playback on those networks may not work even when both devices are “on Wi‑Fi”.
 
 Cloudflared is downloaded once into `~/.crewcast/bin/` if it is not already on your `PATH` (see [PRIVACY.md](PRIVACY.md)).
 

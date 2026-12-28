@@ -27,7 +27,15 @@ class CrewcastException(val problem: Problem, cause: Throwable? = null) : IOExce
 enum class Problem(val title: String, val advice: String) {
     ACCESS_OFF(
         "This computer isn’t letting the TV in",
-        "On the computer, open Crewcast Settings and turn on “Allow same‑Wi‑Fi access”.",
+        "This TV may have been removed there. Go back and choose the computer again to pair it.",
+    ),
+    UPDATE_NEEDED(
+        "This computer can’t pair with TVs yet",
+        "Update Crewcast on the computer. Until then, you can turn on “Allow same‑Wi‑Fi access” in its Settings.",
+    ),
+    BUSY(
+        "The computer can’t ask right now",
+        "Other devices are waiting for an answer, or this TV was refused a few times. Answer them, or stop and start sharing.",
     ),
     SHARING_OFF("Sharing is off", "On the computer, open Crewcast and click Start sharing."),
     NOT_FOUND("This isn’t shared any more", "It may have been moved, renamed or removed on the computer."),
@@ -42,42 +50,112 @@ enum class Problem(val title: String, val advice: String) {
         fun forStatus(status: Int): Problem = when (status) {
             401, 403 -> ACCESS_OFF
             404 -> NOT_FOUND
+            429 -> BUSY
             503 -> SHARING_OFF
             else -> UNEXPECTED
         }
     }
 }
 
-class CrewcastApi {
+data class PairingQuestion(val requestId: String, val code: String)
+
+sealed interface PairingAnswer {
+    data object Waiting : PairingAnswer
+    data class Allowed(val token: String) : PairingAnswer
+    data object Denied : PairingAnswer
+    data object Expired : PairingAnswer
+}
+
+interface PairingApi {
+    suspend fun askToPair(computer: Computer, tvId: String, tvName: String): PairingQuestion
+    suspend fun pairingAnswer(computer: Computer, requestId: String): PairingAnswer
+    suspend fun cancelPairing(computer: Computer, requestId: String)
+}
+
+/** [token] gives the key a computer gave this TV, if it did. */
+class CrewcastApi(private val token: (Computer) -> String? = { null }) : PairingApi {
+
+    /** What every request to this computer carries. The player sends it too. */
+    fun headers(computer: Computer): Map<String, String> = buildMap {
+        put("X-Crewcast-TV", "1")
+        token(computer)?.let { put("Authorization", "Bearer $it") }
+    }
 
     /** Lists one folder, or everything that is shared when [folderId] is null. */
-    suspend fun browse(computer: Computer, folderId: String?): FolderPage = withContext(Dispatchers.IO) {
+    suspend fun browse(computer: Computer, folderId: String?): FolderPage {
         val query = folderId?.let { "?folder=" + URLEncoder.encode(it, "UTF-8") }.orEmpty()
-        parse(get("${computer.baseUrl}/api/browse$query"))
+        return parse(request(computer, "GET", "/api/browse$query"))
     }
 
-    private fun get(url: String): String {
-        val connection = URL(url).openConnection() as HttpURLConnection
-        try {
-            connection.connectTimeout = TIMEOUT_MS
-            connection.readTimeout = TIMEOUT_MS
-            connection.instanceFollowRedirects = false
-            val status = connection.responseCode
-            if (status != 200) throw CrewcastException(Problem.forStatus(status))
-            return connection.inputStream.bufferedReader().use { it.readText() }
+    /** Swaps a typed address for the computer's own ID and name, or returns it as it is for older versions. */
+    suspend fun identify(computer: Computer): Computer {
+        val body = try {
+            request(computer, "GET", "/api/tv/info")
         } catch (e: CrewcastException) {
-            throw e
-        } catch (e: IOException) {
-            throw CrewcastException(Problem.UNREACHABLE, e)
-        } finally {
-            connection.disconnect()
+            if (e.problem == Problem.ACCESS_OFF || e.problem == Problem.NOT_FOUND) return computer else throw e
+        }
+        return reading { JSONObject(body).let { computer.copy(id = it.getString("instanceId"), name = it.getString("name")) } }
+    }
+
+    override suspend fun askToPair(computer: Computer, tvId: String, tvName: String): PairingQuestion {
+        val question = JSONObject().put("tvId", tvId).put("name", tvName)
+        val body = request(computer, "POST", "/api/tv/pair", question.toString())
+        return reading { JSONObject(body).let { PairingQuestion(it.getString("requestId"), it.getString("code")) } }
+    }
+
+    override suspend fun pairingAnswer(computer: Computer, requestId: String): PairingAnswer {
+        val body = request(computer, "GET", "/api/tv/pair/$requestId")
+        return reading {
+            val json = JSONObject(body)
+            when (json.getString("status")) {
+                "pending" -> PairingAnswer.Waiting
+                "allowed" -> PairingAnswer.Allowed(json.getString("token"))
+                "denied" -> PairingAnswer.Denied
+                else -> PairingAnswer.Expired
+            }
         }
     }
+
+    override suspend fun cancelPairing(computer: Computer, requestId: String) {
+        request(computer, "DELETE", "/api/tv/pair/$requestId")
+    }
+
+    private suspend fun request(computer: Computer, method: String, path: String, body: String? = null): String =
+        withContext(Dispatchers.IO) {
+            val connection = URL(computer.baseUrl + path).openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = method
+                connection.connectTimeout = TIMEOUT_MS
+                connection.readTimeout = TIMEOUT_MS
+                connection.instanceFollowRedirects = false
+                headers(computer).forEach(connection::setRequestProperty)
+                if (body != null) {
+                    connection.doOutput = true
+                    connection.setRequestProperty("Content-Type", "application/json")
+                    connection.outputStream.use { it.write(body.toByteArray()) }
+                }
+                val status = connection.responseCode
+                if (status !in 200..299) throw CrewcastException(Problem.forStatus(status))
+                connection.inputStream.bufferedReader().use { it.readText() }
+            } catch (e: CrewcastException) {
+                throw e
+            } catch (e: IOException) {
+                throw CrewcastException(Problem.UNREACHABLE, e)
+            } finally {
+                connection.disconnect()
+            }
+        }
 
     companion object {
         private const val TIMEOUT_MS = 8_000
 
-        fun parse(body: String): FolderPage = try {
+        private inline fun <T> reading(read: () -> T): T = try {
+            read()
+        } catch (e: JSONException) {
+            throw CrewcastException(Problem.UNEXPECTED, e)
+        }
+
+        fun parse(body: String): FolderPage = reading {
             val json = JSONObject(body)
             FolderPage(
                 title = json.getString("title"),
@@ -86,8 +164,6 @@ class CrewcastApi {
                     .filter { it.optString("kindKey") == "VIDEO" }
                     .map { Video(it.getString("id"), it.getString("name"), it.optString("ext"), it.optLong("sizeBytes")) },
             )
-        } catch (e: JSONException) {
-            throw CrewcastException(Problem.UNEXPECTED, e)
         }
 
         private fun JSONArray.objects(): List<JSONObject> = List(length()) { getJSONObject(it) }

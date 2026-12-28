@@ -58,9 +58,10 @@ internal const val SKIP_MS = 10_000L
 private const val HIDE_AFTER_MS = 4_000L
 private const val NOTICE_MS = 7_000L
 
-private fun createPlayer(context: Context, url: String): ExoPlayer {
+private fun createPlayer(context: Context, url: String, headers: Map<String, String>): ExoPlayer {
     val http = DefaultHttpDataSource.Factory()
         .setUserAgent("CrewcastTV")
+        .setDefaultRequestProperties(headers)
         .setConnectTimeoutMs(8_000)
         .setReadTimeoutMs(15_000)
     return ExoPlayer.Builder(context)
@@ -75,9 +76,9 @@ private fun createPlayer(context: Context, url: String): ExoPlayer {
 }
 
 @Composable
-fun PlayerScreen(url: String, title: String, from: String, onExit: () -> Unit) {
+fun PlayerScreen(url: String, headers: Map<String, String>, title: String, from: String, onExit: () -> Unit) {
     val context = LocalContext.current
-    val player = remember { createPlayer(context, url) }
+    val player = remember { createPlayer(context, url, headers) }
     val state = remember { PlaybackState(player) }
 
     DisposableEffect(player) {

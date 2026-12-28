@@ -12,6 +12,7 @@ operate a hosted service that stores your videos.
 
 When you run Crewcast, data may be written under `~/.crewcast/` on your machine,
 including settings (owner-only permissions on Unix), a random discovery `instanceId`
+(owner-only permissions on Unix), the names of TVs you paired with a hash of each TV's key
 (owner-only permissions on Unix), optional transcoded audio cache
 files, an optional downloaded `cloudflared` binary, and optional downloaded `ffmpeg` /
 `ffprobe` binaries. See [docs/PRIVACY-INVENTORY.md](docs/PRIVACY-INVENTORY.md)

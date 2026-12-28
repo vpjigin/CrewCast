@@ -42,7 +42,7 @@ sealed interface BrowseContent {
  */
 class FolderLoader(private val browse: suspend (Computer, String?) -> FolderPage) {
 
-    constructor(api: CrewcastApi) : this(api::browse)
+    constructor(api: CrewcastApi) : this({ computer, folderId -> api.browse(computer, folderId) })
 
     suspend fun load(computer: Computer, folder: Folder?): BrowseContent {
         val page = browse(computer, folder?.id)

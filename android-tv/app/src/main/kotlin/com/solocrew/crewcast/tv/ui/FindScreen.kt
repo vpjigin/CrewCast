@@ -44,6 +44,7 @@ private const val ENTER_ADDRESS = "enter-address"
 fun FindScreen(
     computers: List<Computer>,
     network: String?,
+    isPaired: (Computer) -> Boolean,
     onOpen: (Computer) -> Unit,
     onEnterAddress: () -> Unit,
 ) {
@@ -104,7 +105,8 @@ fun FindScreen(
                     BigCard(
                         icon = Icons.Computer,
                         title = computer.name,
-                        detail = computer.videoCount.let { if (it == 1) "Sharing 1 video" else "Sharing $it videos" },
+                        detail = (if (computer.videoCount == 1) "Sharing 1 video" else "Sharing ${computer.videoCount} videos") +
+                            if (isPaired(computer)) " · Paired" else "",
                         live = true,
                         onClick = { onOpen(computer) },
                         modifier = (if (computer.id == target) Modifier.focusRequester(firstFocus) else Modifier)

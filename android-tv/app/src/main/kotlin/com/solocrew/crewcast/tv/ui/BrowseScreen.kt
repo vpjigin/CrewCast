@@ -50,9 +50,11 @@ fun BrowseScreen(
     onBack: () -> Unit,
     onFolder: (Folder) -> Unit,
     onVideo: (Video) -> Unit,
+    pairing: @Composable () -> Unit,
 ) {
     when (val state = screen.state) {
         BrowseState.Loading -> LoadingScreen()
+        BrowseState.NotPaired -> pairing()
         is BrowseState.Failed -> MessageScreen(state.problem.title, state.problem.advice, onRetry, onBack)
         is BrowseState.Loaded -> {
             val onTile: (Tile) -> Unit = { tile ->

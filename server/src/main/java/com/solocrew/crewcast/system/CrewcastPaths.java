@@ -23,6 +23,10 @@ public final class CrewcastPaths {
         return home().resolve("instance-id");
     }
 
+    public static Path pairedTvsFile() {
+        return home().resolve("paired-tvs.json");
+    }
+
     public static Path cacheDir() {
         return home().resolve("cache");
     }

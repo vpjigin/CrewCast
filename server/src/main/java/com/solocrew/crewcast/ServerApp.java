@@ -6,9 +6,13 @@ import com.solocrew.crewcast.facade.SharingUiListener;
 import com.solocrew.crewcast.facade.TunnelState;
 import com.solocrew.crewcast.system.CrewcastBootstrap;
 import com.solocrew.crewcast.system.CrewcastDiagnostics;
+import com.solocrew.crewcast.tv.PairingRequest;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -115,7 +119,14 @@ public final class ServerApp {
                 }
                 System.err.println("Tunnel: " + message);
             }
+
+            @Override
+            public void onTvPairingRequest(PairingRequest request) {
+                System.out.println("\"" + request.tvName() + "\" wants to watch. If the TV shows " + request.code()
+                        + ", type: allow " + request.code() + "   (or: deny " + request.code() + ")");
+            }
         });
+        readPairingAnswers(sharing);
 
         sharing.startSharing();
 
@@ -141,6 +152,28 @@ public final class ServerApp {
 
         System.out.println("Crewcast headless server running. Press Ctrl+C to stop.");
         Thread.currentThread().join();
+    }
+
+    /** Without a window, the owner answers TVs by typing "allow 1234" or "deny 1234". */
+    private static void readPairingAnswers(SharingService sharing) {
+        Thread reader = new Thread(() -> {
+            try (var input = new BufferedReader(new InputStreamReader(System.in))) {
+                String line;
+                while ((line = input.readLine()) != null) {
+                    String[] words = line.trim().split("\\s+");
+                    if (words.length != 2 || !(words[0].equals("allow") || words[0].equals("deny"))) {
+                        continue;
+                    }
+                    boolean allow = words[0].equals("allow");
+                    boolean answered = sharing.answerPairingByCode(words[1], allow);
+                    System.out.println(!answered ? "No TV is waiting with that code."
+                            : allow ? "The TV can watch now." : "The TV was not let in.");
+                }
+            } catch (IOException ignored) {
+            }
+        }, "pairing-input");
+        reader.setDaemon(true);
+        reader.start();
     }
 
     private static void printLinks(SharingService sharing) {

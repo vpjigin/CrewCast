@@ -63,6 +63,7 @@ class SettingsDialog extends JDialog {
         ToggleSwitch letTvsFind = addToggleRow(body, "Let TVs find this computer",
                 "Shows this computer's name to devices on the same Wi-Fi while sharing",
                 workingCopy.isLetTvsFindThisComputer());
+        body.add(new PairedTvsPanel(sharingService.pairedTvs(), sharingService::removePairedTv), "growx, wrap");
 
         addSection(body, "Tunnel");
         JComboBox<AppSettings.TunnelProtocol> protocol = addChoiceRow(body, "Connection type",

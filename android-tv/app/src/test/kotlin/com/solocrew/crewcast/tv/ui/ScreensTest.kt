@@ -31,6 +31,8 @@ import com.solocrew.crewcast.tv.net.Computer
 import com.solocrew.crewcast.tv.net.Folder
 import com.solocrew.crewcast.tv.net.Problem
 import com.solocrew.crewcast.tv.net.Video
+import com.solocrew.crewcast.tv.pairing.Pairing
+import kotlinx.coroutines.channels.Channel
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -69,7 +71,7 @@ class ScreensTest {
     fun theFirstComputerGetsTheRemoteWhenItAppears() {
         var computers by mutableStateOf(emptyList<Computer>())
         var opened: Computer? = null
-        show { FindScreen(computers, "Wi‑Fi", { opened = it }, {}) }
+        show { FindScreen(computers, "Wi‑Fi", { it == mac }, { opened = it }, {}) }
         focused(hasText("Enter address"))
 
         computers = listOf(mac, pc)
@@ -89,7 +91,7 @@ class ScreensTest {
     @Test
     fun aNewComputerDoesNotTakeTheRemoteAway() {
         var computers by mutableStateOf(listOf(mac))
-        show { FindScreen(computers, null, {}, {}) }
+        show { FindScreen(computers, null, { false }, {}, {}) }
         press(Key.DirectionRight)
         focused(hasText("Enter address"))
         computers = listOf(pc, mac)
@@ -146,7 +148,7 @@ class ScreensTest {
         val screen = Screen.Browse(mac, null).apply { state = BrowseState.Loaded(shelves) }
         var visible by mutableStateOf(true)
         var played: Video? = null
-        show { if (visible) BrowseScreen(screen, {}, {}, {}, { played = it }) }
+        show { if (visible) BrowseScreen(screen, {}, {}, {}, { played = it }, {}) }
         focused(hasContentDescription("Houseboat morning"))
         Shots.save(compose, "3-browse")
 
@@ -174,7 +176,7 @@ class ScreensTest {
     fun aFolderOfVideosIsAGrid() {
         val grid = BrowseContent.Grid("Family", (1..14).map { video("$it", "Clip $it", "MP4", 90_000_000L * it) })
         val screen = Screen.Browse(mac, Folder("f", "Family")).apply { state = BrowseState.Loaded(grid) }
-        show { BrowseScreen(screen, {}, {}, {}, {}) }
+        show { BrowseScreen(screen, {}, {}, {}, {}, {}) }
         press(Key.DirectionDown)
         press(Key.DirectionDown)
         press(Key.DirectionRight)
@@ -184,9 +186,9 @@ class ScreensTest {
 
     @Test
     fun problemsSayWhatToDo() {
-        val screen = Screen.Browse(mac, null).apply { state = BrowseState.Failed(Problem.ACCESS_OFF) }
+        val screen = Screen.Browse(mac, null).apply { state = BrowseState.Failed(Problem.SHARING_OFF) }
         var retried = false
-        show { BrowseScreen(screen, { retried = true }, {}, {}, {}) }
+        show { BrowseScreen(screen, { retried = true }, {}, {}, {}, {}) }
         focused(hasText("Try again"))
         Shots.save(compose, "5-problem")
         press(Key.DirectionCenter)
@@ -194,8 +196,30 @@ class ScreensTest {
     }
 
     @Test
+    fun pairingShowsTheCodeAndCanBeTriedAgain() {
+        val answers = Channel<Pairing.Result>()
+        var asked = 0
+        var paired = false
+        show {
+            PairScreen("Jigin’s MacBook", { onCode -> asked++; onCode("4719"); answers.receive() }, { paired = true }, {})
+        }
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Code 4 7 1 9")).assertIsDisplayed()
+        focused(hasText("Cancel"))
+        Shots.save(compose, "10-pair")
+        answers.trySend(Pairing.Result.DENIED)
+        compose.waitForIdle()
+        compose.onNodeWithText("Not allowed").assertIsDisplayed()
+        press(Key.DirectionCenter)
+        assertEquals(2, asked)
+        answers.trySend(Pairing.Result.ALLOWED)
+        compose.waitForIdle()
+        assertEquals(true, paired)
+    }
+
+    @Test
     fun backReturnsThroughTheFolders() {
-        val app = AppState { _, _ -> shelves }
+        val app = AppState({ _, _ -> shelves })
         app.open(mac)
         val top = app.screen
         app.open(mac, Folder("d", "Varkala"))
