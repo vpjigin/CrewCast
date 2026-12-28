@@ -428,8 +428,9 @@ CrewCast/
 │       ├── facade/            # SharingService, UI listeners
 │       ├── share/, access/, web/, viewers/, tunnel/, system/, settings/, media/, discovery/
 │       └── resources/static/  # index.html, player/
-└── desktop/                   # crewcast-desktop — Swing UI (DesktopApp)
-    └── src/main/java/com/solocrew/crewcast/desktop/
+├── desktop/                   # crewcast-desktop — Swing UI (DesktopApp)
+│   └── src/main/java/com/solocrew/crewcast/desktop/
+└── android-tv/                # Android TV app — Kotlin, its own Gradle build (see android-tv/README.md)
 ```
 
 Data directory: `~/.crewcast/` (settings, cache, optional `bin/` for cloudflared and ffmpeg). Legacy `~/.lanstream` is migrated on first run.
