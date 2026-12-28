@@ -26,12 +26,7 @@ public final class LanIpDetector {
                 return out;
             }
             for (NetworkInterface ni : Collections.list(interfaces)) {
-                if (ni == null || !ni.isUp() || ni.isLoopback() || ni.isVirtual()) {
-                    continue;
-                }
-                String name = ni.getName().toLowerCase();
-                if (name.startsWith("utun") || name.startsWith("awdl") || name.contains("docker")
-                        || name.contains("vmnet") || name.contains("vbox")) {
+                if (!LanInterfaceFilter.isEligible(ni)) {
                     continue;
                 }
                 Enumeration<InetAddress> addrs = ni.getInetAddresses();

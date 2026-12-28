@@ -26,6 +26,7 @@ import com.solocrew.crewcast.settings.SettingsStore;
 import com.solocrew.crewcast.settings.ShareEntry;
 import com.solocrew.crewcast.share.ShareExposeFilter;
 import com.solocrew.crewcast.share.ShareRegistry;
+import com.solocrew.crewcast.discovery.DiscoveryService;
 import com.solocrew.crewcast.system.KeepAwakeManager;
 import com.solocrew.crewcast.system.LanIpDetector;
 import com.solocrew.crewcast.tunnel.CloudflaredListener;
@@ -67,6 +68,7 @@ public class SharingService implements CloudflaredListener, FfmpegDownloadListen
     private final FfmpegManager ffmpegManager;
     private final FfmpegDownloader ffmpegDownloader;
     private final SubtitleService subtitleService;
+    private final DiscoveryService discoveryService;
 
     private final List<SharingUiListener> listeners = new CopyOnWriteArrayList<>();
 
@@ -83,7 +85,8 @@ public class SharingService implements CloudflaredListener, FfmpegDownloadListen
             CompatFixService compatFixService,
             FfmpegManager ffmpegManager,
             FfmpegDownloader ffmpegDownloader,
-            SubtitleService subtitleService) {
+            SubtitleService subtitleService,
+            DiscoveryService discoveryService) {
         this.shareRegistry = shareRegistry;
         this.settingsStore = settingsStore;
         this.accessSession = accessSession;
@@ -97,6 +100,7 @@ public class SharingService implements CloudflaredListener, FfmpegDownloadListen
         this.ffmpegManager = ffmpegManager;
         this.ffmpegDownloader = ffmpegDownloader;
         this.subtitleService = subtitleService;
+        this.discoveryService = discoveryService;
     }
 
     @PostConstruct
@@ -235,6 +239,22 @@ public class SharingService implements CloudflaredListener, FfmpegDownloadListen
         settingsStore.update(settings);
         cloudflaredManager.setProtocol(settings.getTunnelProtocol());
         compatFixService.scheduleAutoPrepareScan();
+        applyDiscoverySetting();
+    }
+
+    private void applyDiscoverySetting() {
+        if (!sharingState.isSharingActive()) {
+            return;
+        }
+        try {
+            if (settingsStore.getSettings().isLetTvsFindThisComputer()) {
+                discoveryService.start();
+            } else {
+                discoveryService.stop();
+            }
+        } catch (Exception e) {
+            log.warn("TV discovery setting change failed: {}", e.toString());
+        }
     }
 
     public void addFolder(Path folder) throws IOException {
@@ -617,11 +637,21 @@ public class SharingService implements CloudflaredListener, FfmpegDownloadListen
         }
         audioFixService.onSharingStarted();
         compatFixService.onSharingStarted();
+        try {
+            discoveryService.start();
+        } catch (Exception e) {
+            log.warn("TV discovery failed to start: {}", e.toString());
+        }
         notifySharingChanged(true);
         notifyViewersChanged();
     }
 
     public void stopSharing() {
+        try {
+            discoveryService.stop();
+        } catch (Exception e) {
+            log.warn("TV discovery failed to stop: {}", e.toString());
+        }
         sharingState.setSharingActive(false);
         cloudflaredManager.stop();
         keepAwakeManager.stop();

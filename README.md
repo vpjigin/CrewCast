@@ -272,6 +272,8 @@ When **Require private key** is on, the **`t` query parameter** is the access ke
 
 By default, **Require private key** is on and **Allow same‑Wi‑Fi access** is off. When same‑Wi‑Fi access is on, devices on your network can open the link without the key; tunnel visitors always need the key when it is required. After a successful key, the browser keeps a 7‑day access cookie so later visits without `?t=` still work until **New link** or a new sharing session.
 
+While sharing is on, Crewcast can announce itself to TVs on the same Wi‑Fi over **UDP port 47821**. The announcement includes this computer’s name, the HTTP port, and a video count — never the access key, links, or file names. **Settings → Let TVs find this computer** is on by default and only affects discovery; it does not change who can open shared files. Allow inbound/outbound UDP 47821 in the firewall if TVs should find this computer. Guest or client-isolated Wi‑Fi often blocks device-to-device traffic, so discovery and playback on those networks may not work even when both devices are “on Wi‑Fi”.
+
 Cloudflared is downloaded once into `~/.crewcast/bin/` if it is not already on your `PATH` (see [PRIVACY.md](PRIVACY.md)).
 
 ---
@@ -380,6 +382,7 @@ Crewcast contacts the network only for:
 | Public tunnel | Cloudflare (Quick Tunnel) |
 | `cloudflared` binary | GitHub API + GitHub releases (`cloudflare/cloudflared`) on first tunnel use if needed |
 | Optional **ffmpeg** download | Allow-listed hosts in [docs/FFMPEG-SOURCES.md](docs/FFMPEG-SOURCES.md), **only after you consent** (desktop) or `--download-ffmpeg` (headless) |
+| TV discovery (optional) | UDP broadcasts on the local Wi‑Fi, port **47821**, only while sharing is on |
 
 There is **no** Solocrew account, analytics SDK, or third-party CDN in the web player.
 
@@ -423,7 +426,7 @@ CrewCast/
 │       ├── CrewcastApplication.java, ServerApp.java
 │       ├── VideoController.java, SubtitleController.java
 │       ├── facade/            # SharingService, UI listeners
-│       ├── share/, access/, web/, viewers/, tunnel/, system/, settings/, media/
+│       ├── share/, access/, web/, viewers/, tunnel/, system/, settings/, media/, discovery/
 │       └── resources/static/  # index.html, player/
 └── desktop/                   # crewcast-desktop — Swing UI (DesktopApp)
     └── src/main/java/com/solocrew/crewcast/desktop/
