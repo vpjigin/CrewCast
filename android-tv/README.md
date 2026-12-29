@@ -6,6 +6,9 @@ plays the **original files**, MKV included, so nothing is converted or copied fi
 > Pairing isn't built yet. Until it is, turn on **Settings → Allow same‑Wi‑Fi access** in Crewcast on the
 > computer. That lets every device on your network open the shared videos.
 
+Just want the app? See [How to install](../README.md#how-to-install) → Android TV. The rest of this page is for building it
+yourself.
+
 ## Build and install
 
 You need JDK 17 or newer and the Android SDK (Android Studio brings both). Open this `android-tv` folder in

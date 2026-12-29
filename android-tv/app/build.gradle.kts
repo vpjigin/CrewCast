@@ -3,6 +3,16 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// The release workflow passes the tag, such as v1.1.0. Android only updates to a higher version code.
+val releaseVersion = providers.environmentVariable("CREWCAST_RELEASE_VERSION").orNull
+    ?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "1.1.0"
+val releaseCode = Regex("""^(\d+)\.(\d{1,2})\.(\d{1,2})(-.+)?$""").matchEntire(releaseVersion)
+    ?.destructured?.let { (major, minor, patch) -> major.toInt() * 10_000 + minor.toInt() * 100 + patch.toInt() }
+    ?: error("CREWCAST_RELEASE_VERSION must look like 1.2.3 or v1.2.3-rc1, not $releaseVersion")
+
+// Kept outside the repository. Without it, release builds come out unsigned.
+val keystore = providers.environmentVariable("CREWCAST_TV_KEYSTORE").orNull?.takeIf { it.isNotBlank() }
+
 android {
     namespace = "com.solocrew.crewcast.tv"
     compileSdk {
@@ -14,8 +24,25 @@ android {
         minSdk = 24
         // 37 adds a runtime permission for local network access; raise this together with that prompt.
         targetSdk = 36
-        versionCode = 10100
-        versionName = "1.1.0"
+        versionCode = releaseCode
+        versionName = releaseVersion
+    }
+
+    signingConfigs {
+        if (keystore != null) {
+            create("release") {
+                storeFile = file(keystore)
+                storePassword = providers.environmentVariable("CREWCAST_TV_KEYSTORE_PASSWORD").get()
+                keyAlias = "crewcast"
+                keyPassword = storePassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.findByName("release")
+        }
     }
 
     buildFeatures {
