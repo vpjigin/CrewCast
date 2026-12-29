@@ -77,6 +77,10 @@ Free and open source
 <span class="split-btn__item-os"><strong>Linux</strong><span>Debian / Ubuntu / Mint</span></span>
 <span class="split-btn__ext">.deb</span>
 </a>
+<a role="menuitem" class="split-btn__item" href="https://github.com/vpjigin/CrewCast/releases/latest/download/Crewcast-android-tv.apk">
+<span class="split-btn__item-os"><strong>Android TV</strong><span>TV app, watches from your computer</span></span>
+<span class="split-btn__ext">.apk</span>
+</a>
 </div>
 </div>
 <a class="btn-secondary" href="https://github.com/vpjigin/CrewCast">View on GitHub</a>
@@ -138,6 +142,10 @@ Free and open source
 <div class="card card--feature">
 <h3>Plays in any browser</h3>
 <p>Phones, tablets, laptops and smart TVs. Viewers install nothing.</p>
+</div>
+<div class="card card--feature">
+<h3>Android TV app</h3>
+<p>Finds your computer by itself and plays the original files, MKV included. No links to type.</p>
 </div>
 <div class="card card--feature">
 <h3>Audio fix and subtitles</h3>
@@ -238,6 +246,24 @@ Download .deb
 <span class="card__req">64-bit (x86_64)</span>
 </div>
 </div>
+<div class="card card--tv">
+<div class="download-os">
+<span class="download-os__icon" aria-hidden="true">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"></rect><path d="M8 21h8"></path></svg>
+</span>
+<div class="download-os__meta">
+<strong>Android TV</strong>
+<span>TV app, for Android 7 or newer. You also need Crewcast on a computer</span>
+</div>
+</div>
+<div class="card--tv__actions">
+<a class="btn-download" href="https://github.com/vpjigin/CrewCast/releases/latest/download/Crewcast-android-tv.apk">
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M5 21h14"></path></svg>
+Download .apk
+</a>
+<a class="card--tv__how" href="#install" data-open-tab="tv">How to install on the TV</a>
+</div>
+</div>
 <p class="download-notes"><a href="https://github.com/vpjigin/CrewCast/releases">All releases</a> · <a href="https://github.com/vpjigin/CrewCast/releases/latest">SHA256 checksums</a> · Linux arm64 and .rpm aren't available yet</p>
 </section>
 
@@ -245,10 +271,11 @@ Download .deb
 <h2 id="install-title" class="text-center">How to install</h2>
 <p class="section__lead section__lead--center section__lead--install">About two minutes. The installers aren't signed with a paid Apple or Microsoft certificate yet, so your computer warns you once. These steps show how to get past that safely.</p>
 
-<div class="tablist" role="tablist" aria-label="Choose your computer">
+<div class="tablist" role="tablist" aria-label="Choose your device">
 <button type="button" class="tab" role="tab" id="tab-mac" data-tab="mac" aria-controls="panel-mac" aria-selected="true" tabindex="0">macOS</button>
 <button type="button" class="tab" role="tab" id="tab-windows" data-tab="windows" aria-controls="panel-windows" aria-selected="false" tabindex="-1">Windows</button>
 <button type="button" class="tab" role="tab" id="tab-linux" data-tab="linux" aria-controls="panel-linux" aria-selected="false" tabindex="-1">Linux</button>
+<button type="button" class="tab" role="tab" id="tab-tv" data-tab="tv" aria-controls="panel-tv" aria-selected="false" tabindex="-1">Android TV</button>
 </div>
 
 <div class="tabpanel" role="tabpanel" id="panel-mac" data-tab="mac" aria-labelledby="tab-mac">
@@ -402,6 +429,54 @@ Download .deb
 <span>Done. Now <a href="#sharing">start sharing</a>.</span>
 </div>
 </div>
+
+<div class="tabpanel" role="tabpanel" id="panel-tv" data-tab="tv" aria-labelledby="tab-tv" hidden>
+<ol class="steps">
+<li class="step">
+<div class="step__rail">
+<span class="step__n">1</span>
+<span class="step__line" aria-hidden="true"></span>
+</div>
+<div class="step__body">
+<h3>Get your computer ready</h3>
+<p>Install Crewcast on your computer first. In its Settings, turn on “Allow same‑Wi‑Fi access”, then add your videos and click Start sharing. Every device on your Wi‑Fi can open them while this is on.</p>
+</div>
+</li>
+<li class="step">
+<div class="step__rail">
+<span class="step__n">2</span>
+<span class="step__line" aria-hidden="true"></span>
+</div>
+<div class="step__body">
+<h3>Get the app onto the TV</h3>
+<p>On the TV, install the free app “Downloader” from the Play Store. Open it and type this address, with a capital C in both places:</p>
+<div class="cmd">
+<code>vpjigin.github.io/CrewCast/tv.apk</code>
+</div>
+<p>Or copy the .apk to a USB stick and open it with a file manager on the TV.</p>
+</div>
+</li>
+<li class="step">
+<div class="step__rail">
+<span class="step__n">3</span>
+<span class="step__line" aria-hidden="true"></span>
+</div>
+<div class="step__body">
+<h3>Allow the install (one time only)</h3>
+<p>The TV asks because the app doesn’t come from the Play Store. Choose Settings, turn on the switch next to Downloader, go back, and choose Install.</p>
+</div>
+</li>
+<li class="step">
+<div class="step__rail">
+<span class="step__n">4</span>
+</div>
+<div class="step__body">
+<h3>Open Crewcast on the TV</h3>
+<p>Your computer shows up by itself. Choose it and pick a video. The TV and the computer need to be on the same network, and guest Wi‑Fi usually keeps them apart.</p>
+</div>
+</li>
+</ol>
+</div>
 </section>
 
 <section id="sharing" class="section section--sharing" aria-labelledby="sharing-title">
@@ -470,7 +545,7 @@ Download .deb
 <summary><span>Will it play on my TV?</span>
 <svg class="faq-plus" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a9b2c0" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg>
 </summary>
-<p>Most smart TV browsers work. If a TV or projector shows a black or garbled picture with 10‑bit HEVC files, turn on compatibility mode.</p>
+<p>On Android TV, install the <a href="#download">TV app</a>: it finds your computer and plays the original files. On other TVs, most built-in browsers work. If a TV or projector shows a black or garbled picture with 10‑bit HEVC files, turn on compatibility mode.</p>
 </details>
 <details>
 <summary><span>Do you collect any data?</span>

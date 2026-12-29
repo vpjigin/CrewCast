@@ -21,19 +21,7 @@ public final class LanIpDetector {
     public static List<String> allLanIps() {
         List<String> out = new ArrayList<>();
         try {
-            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
-            if (interfaces == null) {
-                return out;
-            }
-            for (NetworkInterface ni : Collections.list(interfaces)) {
-                if (ni == null || !ni.isUp() || ni.isLoopback() || ni.isVirtual()) {
-                    continue;
-                }
-                String name = ni.getName().toLowerCase();
-                if (name.startsWith("utun") || name.startsWith("awdl") || name.contains("docker")
-                        || name.contains("vmnet") || name.contains("vbox")) {
-                    continue;
-                }
+            for (NetworkInterface ni : LanInterfaceFilter.lanInterfaces()) {
                 Enumeration<InetAddress> addrs = ni.getInetAddresses();
                 for (InetAddress addr : Collections.list(addrs)) {
                     if (!(addr instanceof Inet4Address) || addr.isLoopbackAddress() || addr.isLinkLocalAddress()) {

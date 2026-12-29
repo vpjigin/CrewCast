@@ -34,6 +34,7 @@ Java is included — **you don't need to install anything else.**
 <a href="https://github.com/vpjigin/CrewCast/releases/latest/download/Crewcast-macos-x64.dmg"><img alt="Download for Mac (Intel)" src="https://img.shields.io/badge/Mac-Intel-555555?style=for-the-badge&logo=apple&logoColor=white"></a>
 <a href="https://github.com/vpjigin/CrewCast/releases/latest/download/Crewcast-windows-x64.msi"><img alt="Download for Windows" src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=for-the-badge&logo=windows&logoColor=white"></a>
 <a href="https://github.com/vpjigin/CrewCast/releases/latest/download/Crewcast-linux-x64.deb"><img alt="Download for Linux" src="https://img.shields.io/badge/Linux-Debian%20%2F%20Ubuntu-E95420?style=for-the-badge&logo=ubuntu&logoColor=white"></a>
+<a href="https://github.com/vpjigin/CrewCast/releases/latest/download/Crewcast-android-tv.apk"><img alt="Download for Android TV" src="https://img.shields.io/badge/Android%20TV-TV%20app-3DDC84?style=for-the-badge&logo=androidtv&logoColor=white"></a>
 
 <sub>The buttons always download the latest version. Older versions: <a href="https://github.com/vpjigin/CrewCast/releases">all releases</a>.</sub>
 
@@ -164,6 +165,37 @@ Open **Crewcast** from your app menu (Activities → search "Crewcast", or Sound
 </details>
 
 <details>
+<summary><b>📺 &nbsp;Android TV</b> &nbsp;— TV app, for Android 7 or newer</summary>
+
+<br>
+
+The TV app finds your computer by itself and plays the original files, MKV included. You need Crewcast on a computer too.
+
+**Step 1 — Get your computer ready**
+
+Install Crewcast on your computer first. In its **Settings**, turn on **Allow same‑Wi‑Fi access** and click **Done**. Add your videos and click **Start sharing**. While this setting is on, every device on your Wi‑Fi can open the shared videos.
+
+**Step 2 — Get the app onto the TV**
+
+On the TV, install the free app **Downloader** from the Play Store. Open it and type this address, with a capital C in both places:
+
+```text
+vpjigin.github.io/CrewCast/tv.apk
+```
+
+Or download [Crewcast-android-tv.apk](https://github.com/vpjigin/CrewCast/releases/latest/download/Crewcast-android-tv.apk) on your computer, copy it to a USB stick, and open it with a file manager on the TV.
+
+**Step 3 — Allow the install (one time only)**
+
+The TV asks because the app doesn't come from the Play Store. Choose **Settings**, turn on the switch next to **Downloader**, go back, and choose **Install**.
+
+**Step 4 — Open Crewcast on the TV**
+
+Your computer shows up by itself. Choose it and pick a video. If it doesn't show up, check that both are on the same network. Guest Wi‑Fi usually keeps devices apart.
+
+</details>
+
+<details>
 <summary><b>🔄 &nbsp;Updating or uninstalling</b></summary>
 
 <br>
@@ -174,6 +206,7 @@ Open **Crewcast** from your app menu (Activities → search "Crewcast", or Sound
 - **macOS:** drag **Crewcast** from Applications to the Trash
 - **Windows:** **Settings → Apps → Installed apps → Crewcast → Uninstall**
 - **Linux:** `sudo apt remove crewcast`
+- **Android TV:** **Settings → Apps → Crewcast → Uninstall**
 
 Crewcast keeps its settings, cache and downloaded helpers (ffmpeg, cloudflared) in a `.crewcast` folder in your home folder. Delete it too if you want to remove everything.
 
@@ -271,6 +304,8 @@ When **Require private key** is on, the **`t` query parameter** is the access ke
 - **Stop sharing** — ends the session; links return **503 Sharing is off** until you start again
 
 By default, **Require private key** is on and **Allow same‑Wi‑Fi access** is off. When same‑Wi‑Fi access is on, devices on your network can open the link without the key; tunnel visitors always need the key when it is required. After a successful key, the browser keeps a 7‑day access cookie so later visits without `?t=` still work until **New link** or a new sharing session.
+
+While sharing is on, Crewcast can announce itself to TVs on the same Wi‑Fi over **UDP port 47821**. The announcement includes this computer’s name, the HTTP port, and a video count — never the access key, links, or file names. **Settings → Let TVs find this computer** is on by default and only affects discovery; it does not change who can open shared files. Allow inbound/outbound UDP 47821 in the firewall if TVs should find this computer. Guest or client-isolated Wi‑Fi often blocks device-to-device traffic, so discovery and playback on those networks may not work even when both devices are “on Wi‑Fi”.
 
 Cloudflared is downloaded once into `~/.crewcast/bin/` if it is not already on your `PATH` (see [PRIVACY.md](PRIVACY.md)).
 
@@ -380,6 +415,7 @@ Crewcast contacts the network only for:
 | Public tunnel | Cloudflare (Quick Tunnel) |
 | `cloudflared` binary | GitHub API + GitHub releases (`cloudflare/cloudflared`) on first tunnel use if needed |
 | Optional **ffmpeg** download | Allow-listed hosts in [docs/FFMPEG-SOURCES.md](docs/FFMPEG-SOURCES.md), **only after you consent** (desktop) or `--download-ffmpeg` (headless) |
+| TV discovery (optional) | UDP broadcasts on the local Wi‑Fi, port **47821**, only while sharing is on |
 
 There is **no** Solocrew account, analytics SDK, or third-party CDN in the web player.
 
@@ -423,10 +459,11 @@ CrewCast/
 │       ├── CrewcastApplication.java, ServerApp.java
 │       ├── VideoController.java, SubtitleController.java
 │       ├── facade/            # SharingService, UI listeners
-│       ├── share/, access/, web/, viewers/, tunnel/, system/, settings/, media/
+│       ├── share/, access/, web/, viewers/, tunnel/, system/, settings/, media/, discovery/
 │       └── resources/static/  # index.html, player/
-└── desktop/                   # crewcast-desktop — Swing UI (DesktopApp)
-    └── src/main/java/com/solocrew/crewcast/desktop/
+├── desktop/                   # crewcast-desktop — Swing UI (DesktopApp)
+│   └── src/main/java/com/solocrew/crewcast/desktop/
+└── android-tv/                # Android TV app — Kotlin, its own Gradle build (see android-tv/README.md)
 ```
 
 Data directory: `~/.crewcast/` (settings, cache, optional `bin/` for cloudflared and ffmpeg). Legacy `~/.lanstream` is migrated on first run.

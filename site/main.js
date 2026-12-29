@@ -37,6 +37,14 @@
       href: BASE + "Crewcast-linux-x64.deb",
       req: "64-bit (x86_64)",
     },
+    {
+      id: "android-tv",
+      os: "Android TV",
+      detail: "TV app, watches from your computer",
+      ext: ".apk",
+      href: BASE + "Crewcast-android-tv.apk",
+      req: "Android 7 or newer",
+    },
   ];
 
   var PRIMARY = {
@@ -58,6 +66,12 @@
       note: "For Debian / Ubuntu / Mint, 64-bit. Need another platform? Use the arrow",
       tab: "linux",
     },
+    tv: {
+      label: "Download the TV app",
+      href: BASE + "Crewcast-android-tv.apk",
+      note: "For Android TV. You also need Crewcast on a computer",
+      tab: "tv",
+    },
     unknown: {
       label: "Download Crewcast",
       href: "#download",
@@ -74,6 +88,7 @@
         mobile = true;
       }
     } catch (e) {}
+    if (/android/i.test(ua) && /\btv\b|bravia|\bAFT/i.test(ua)) return "tv";
     if (mobile || /iphone|ipod|ipad|android/i.test(ua)) return "unknown";
     // iPadOS desktop-mode UA looks like Macintosh but has a touchscreen.
     if (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1) return "unknown";
@@ -231,6 +246,12 @@
     tabs.forEach(function (tab) {
       tab.addEventListener("click", function () {
         selectTab(tab.getAttribute("data-tab"), false);
+      });
+    });
+
+    $all("[data-open-tab]").forEach(function (link) {
+      link.addEventListener("click", function () {
+        selectTab(link.getAttribute("data-open-tab"), false);
       });
     });
 

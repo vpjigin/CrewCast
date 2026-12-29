@@ -8,8 +8,30 @@ Installers are built in GitHub Actions ([`.github/workflows/release.yml`](../.gi
 | `Crewcast-macos-x64.dmg` |
 | `Crewcast-windows-x64.msi` |
 | `Crewcast-linux-x64.deb` |
+| `Crewcast-android-tv.apk` |
 
 Set **`CREWCAST_RELEASE_VERSION`** (optional locally) to the tag without forcing a Maven bump — e.g. `1.0.0` or `v1.0.0-rc1`.
+
+## Signing key for the TV app (once)
+
+Android only updates an app when the new version is signed with the same key. If the key is lost, everyone has to
+uninstall the TV app before they can install a newer one. Keep the key and its password in a safe place, with a
+backup, and never in this repository.
+
+```bash
+mkdir -p ~/keys
+keytool -genkeypair -keystore ~/keys/crewcast-tv.jks -alias crewcast -keyalg RSA -keysize 4096 \
+  -validity 10000 -dname "CN=Solocrew"
+```
+
+Then add two secrets on GitHub under **Settings → Secrets and variables → Actions → New repository secret**:
+
+| Secret | Value |
+|--------|-------|
+| `TV_KEYSTORE_BASE64` | The key file as text. On a Mac, `base64 -i ~/keys/crewcast-tv.jks \| pbcopy` puts it on the clipboard |
+| `TV_KEYSTORE_PASSWORD` | The password you chose |
+
+The release stops with an error if they are missing.
 
 ## Cut a release (tag)
 
@@ -25,7 +47,8 @@ Set **`CREWCAST_RELEASE_VERSION`** (optional locally) to the tag without forcing
    git tag v1.0.0
    git push origin v1.0.0
    ```
-5. The **Release** workflow builds all four installers, writes **`SHA256SUMS.txt`**, and creates a **GitHub Release** for that tag (not a draft).
+5. The **Release** workflow builds all four installers and the TV app, writes **`SHA256SUMS.txt`**, and creates a **GitHub Release** for that tag (not a draft).
+6. When it finishes, **Deploy GitHub Pages** runs again and puts the new TV app at `https://vpjigin.github.io/CrewCast/tv.apk`, the short address people type on their TV.
 
 ## Dry run (no release published)
 

@@ -659,6 +659,39 @@ a:hover {
   color: var(--muted);
 }
 
+.card--tv {
+  margin-top: 16px;
+  padding: 24px;
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+}
+
+.card--tv .download-os {
+  flex: 1 1 280px;
+}
+
+.card--tv .download-os__icon {
+  flex-shrink: 0;
+}
+
+.card--tv__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+
+.card--tv .btn-download {
+  padding: 0 24px;
+}
+
+.step__body .cmd + p {
+  margin-top: 12px;
+}
+
 .download-notes {
   margin: 24px 0 0;
   text-align: center;

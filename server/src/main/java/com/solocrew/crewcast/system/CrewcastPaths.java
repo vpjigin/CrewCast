@@ -19,6 +19,10 @@ public final class CrewcastPaths {
         return home().resolve("settings.json");
     }
 
+    public static Path instanceIdFile() {
+        return home().resolve("instance-id");
+    }
+
     public static Path cacheDir() {
         return home().resolve("cache");
     }

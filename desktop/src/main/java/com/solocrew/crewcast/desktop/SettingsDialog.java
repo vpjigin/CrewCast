@@ -37,8 +37,8 @@ class SettingsDialog extends JDialog {
         super(owner, "Settings", true);
         this.sharingService = sharingService;
         workingCopy = cloneSettings(current);
-        setSize(620, 720);
-        setMinimumSize(new Dimension(620, 720));
+        setSize(620, 780);
+        setMinimumSize(new Dimension(620, 780));
         setLocationRelativeTo(owner);
         getContentPane().setBackground(CrewcastTheme.WINDOW);
         setLayout(new BorderLayout());
@@ -60,6 +60,9 @@ class SettingsDialog extends JDialog {
                 "Adds ?t= to every link so guessed addresses show nothing", workingCopy.isRequirePrivateKey());
         ToggleSwitch allowWifi = addToggleRow(body, "Allow same‑Wi‑Fi access",
                 "Lets devices on your network connect without the key", workingCopy.isAllowSameWifiAccess());
+        ToggleSwitch letTvsFind = addToggleRow(body, "Let TVs find this computer",
+                "Shows this computer's name to devices on the same Wi-Fi while sharing",
+                workingCopy.isLetTvsFindThisComputer());
 
         addSection(body, "Tunnel");
         JComboBox<AppSettings.TunnelProtocol> protocol = addChoiceRow(body, "Connection type",
@@ -253,6 +256,7 @@ class SettingsDialog extends JDialog {
         done.addActionListener(e -> {
             workingCopy.setRequirePrivateKey(requireKey.isSelected());
             workingCopy.setAllowSameWifiAccess(allowWifi.isSelected());
+            workingCopy.setLetTvsFindThisComputer(letTvsFind.isSelected());
             workingCopy.setTunnelProtocol((AppSettings.TunnelProtocol) protocol.getSelectedItem());
             workingCopy.setStartTunnelWhenSharingStarts(startTunnel.isSelected());
             workingCopy.setFixAudioForBrowsers(fixAudio.isSelected() && sharingService.isFfmpegAvailable());
@@ -374,6 +378,7 @@ class SettingsDialog extends JDialog {
         copy.setShares(s.getShares());
         copy.setRequirePrivateKey(s.isRequirePrivateKey());
         copy.setAllowSameWifiAccess(s.isAllowSameWifiAccess());
+        copy.setLetTvsFindThisComputer(s.isLetTvsFindThisComputer());
         copy.setTunnelProtocol(s.getTunnelProtocol());
         copy.setStartTunnelWhenSharingStarts(s.isStartTunnelWhenSharingStarts());
         copy.setKeepComputerAwake(s.isKeepComputerAwake());
