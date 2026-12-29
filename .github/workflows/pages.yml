@@ -13,6 +13,10 @@ on:
     paths:
       - "site/**"
       - ".github/workflows/pages.yml"
+  # After a release, so /tv.apk is the new version.
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -26,12 +30,31 @@ concurrency:
 
 jobs:
   deploy:
+    # Release also runs for dry runs, which publish nothing.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      startsWith(github.event.workflow_run.head_branch, 'v'))
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      # A copy of the TV app at an address short enough to type with a remote: /tv.apk
+      - name: Add the latest TV app
+        env:
+          LATEST: https://github.com/${{ github.repository }}/releases/latest/download
+        run: |
+          apk=Crewcast-android-tv.apk
+          if curl -fsSL --retry 3 -O "$LATEST/SHA256SUMS.txt" && curl -fsSL --retry 3 -O "$LATEST/$apk"; then
+            grep " $apk\$" SHA256SUMS.txt | sha256sum --check --strict
+            mv "$apk" site/tv.apk
+          else
+            echo "::warning::The latest release has no $apk, so /tv.apk is left out."
+          fi
 
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
 

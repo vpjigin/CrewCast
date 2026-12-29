@@ -17,6 +17,7 @@ public class AppSettings {
     private List<ShareEntry> shares = new ArrayList<>();
     private boolean requirePrivateKey = true;
     private boolean allowSameWifiAccess = false;
+    private boolean letTvsFindThisComputer = true;
     private TunnelProtocol tunnelProtocol = TunnelProtocol.AUTOMATIC;
     private boolean startTunnelWhenSharingStarts = true;
     private boolean keepComputerAwake = true;
@@ -60,6 +61,14 @@ public class AppSettings {
 
     public void setAllowSameWifiAccess(boolean allowSameWifiAccess) {
         this.allowSameWifiAccess = allowSameWifiAccess;
+    }
+
+    public boolean isLetTvsFindThisComputer() {
+        return letTvsFindThisComputer;
+    }
+
+    public void setLetTvsFindThisComputer(boolean letTvsFindThisComputer) {
+        this.letTvsFindThisComputer = letTvsFindThisComputer;
     }
 
     public TunnelProtocol getTunnelProtocol() {

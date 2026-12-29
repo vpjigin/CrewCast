@@ -8,10 +8,13 @@ import com.solocrew.crewcast.web.ContentDispositionHelper;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpRange;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -51,7 +54,8 @@ public class SharedFileController {
     @GetMapping("/file/{id}")
     public ResponseEntity<Resource> serveFile(
             @PathVariable String id,
-            @RequestParam(name = "download", defaultValue = "false") boolean download) throws IOException {
+            @RequestParam(name = "download", defaultValue = "false") boolean download,
+            @RequestHeader(value = HttpHeaders.RANGE, required = false) String rangeHeader) throws IOException {
 
         SharedFile file = shareRegistry.findSharedFileById(id).orElse(null);
         if (file == null) {
@@ -60,6 +64,15 @@ public class SharedFileController {
         Path path = file.path();
         if (!Files.exists(path) || !shareRegistry.isSharedPathAllowed(path)) {
             return ResponseEntity.notFound().build();
+        }
+
+        long size = Files.size(path);
+        if (isCompletelyUnsatisfiableRange(rangeHeader, size)) {
+            return ResponseEntity.status(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                    .header(HttpHeaders.ACCEPT_RANGES, "bytes")
+                    .header(HttpHeaders.CONTENT_RANGE, "bytes */" + size)
+                    .contentLength(0)
+                    .build();
         }
 
         Resource body = new FileSystemResource(path);
@@ -74,6 +87,38 @@ public class SharedFileController {
                     ContentDispositionHelper.attachmentFilename(file.name()).toString());
         }
         return builder.body(body);
+    }
+
+    /**
+     * Spring returns 416 for an unsatisfiable Range but still writes the full
+     * {@link Resource} body. Detect that case only; valid, malformed, and
+     * multi-range requests stay on the existing Resource path.
+     */
+    static boolean isCompletelyUnsatisfiableRange(String rangeHeader, long size) {
+        if (rangeHeader == null || rangeHeader.isBlank()) {
+            return false;
+        }
+        final List<HttpRange> ranges;
+        try {
+            ranges = HttpRange.parseRanges(rangeHeader);
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+        if (ranges.isEmpty()) {
+            return false;
+        }
+        for (HttpRange range : ranges) {
+            try {
+                long start = range.getRangeStart(size);
+                long end = range.getRangeEnd(size);
+                if (start >= 0 && start <= end && (size == 0 || start < size)) {
+                    return false;
+                }
+            } catch (IllegalArgumentException ignored) {
+                // this range is unsatisfiable; keep checking the others
+            }
+        }
+        return true;
     }
 
     private FileSummary toSummary(SharedFile file) {
@@ -108,8 +153,23 @@ public class SharedFileController {
         if (lower.endsWith(".zip")) {
             return "application/zip";
         }
-        if (ShareRegistry.isVideoFileName(name)) {
-            return "application/octet-stream";
+        if (lower.endsWith(".mkv")) {
+            return "video/x-matroska";
+        }
+        if (lower.endsWith(".mp4") || lower.endsWith(".m4v")) {
+            return "video/mp4";
+        }
+        if (lower.endsWith(".webm")) {
+            return "video/webm";
+        }
+        if (lower.endsWith(".mov")) {
+            return "video/quicktime";
+        }
+        if (lower.endsWith(".avi")) {
+            return "video/x-msvideo";
+        }
+        if (lower.endsWith(".ts") || lower.endsWith(".m2ts")) {
+            return "video/mp2t";
         }
         return "application/octet-stream";
     }

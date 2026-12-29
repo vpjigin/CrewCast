@@ -81,6 +81,21 @@ The web player uses **system UI fonts** only (no webfont files).
 
 ---
 
+## Android TV app (`android-tv/`)
+
+Versions are in `android-tv/gradle/libs.versions.toml`.
+
+| Component | License | Source |
+|-----------|---------|--------|
+| AndroidX, Jetpack Compose and Compose for TV | Apache-2.0 | https://github.com/androidx/androidx |
+| AndroidX Media3 (ExoPlayer) | Apache-2.0 | https://github.com/androidx/media |
+| Kotlin standard library and coroutines | Apache-2.0 | https://github.com/JetBrains/kotlin |
+| Guava (used by Media3) | Apache-2.0 | https://github.com/google/guava |
+| JUnit 4 (tests only) | EPL-1.0 | https://junit.org/junit4/ |
+| Robolectric (tests only) | MIT | https://github.com/robolectric/robolectric |
+
+---
+
 ## License compatibility with MIT (Crewcast)
 
 | Category | MIT-compatible? | Notes |

@@ -11,7 +11,8 @@ operate a hosted service that stores your videos.
 ## What Crewcast stores locally
 
 When you run Crewcast, data may be written under `~/.crewcast/` on your machine,
-including settings (owner-only permissions on Unix), optional transcoded audio cache
+including settings (owner-only permissions on Unix), a random discovery `instanceId`
+(owner-only permissions on Unix), optional transcoded audio cache
 files, an optional downloaded `cloudflared` binary, and optional downloaded `ffmpeg` /
 `ffprobe` binaries. See [docs/PRIVACY-INVENTORY.md](docs/PRIVACY-INVENTORY.md)
 for detail.
@@ -27,6 +28,13 @@ disk by Crewcast.
 ## Network use
 
 - **Same Wi‑Fi / localhost**: Browsers talk directly to your Crewcast server.
+- **TV discovery**: While sharing is on and **Let TVs find this computer** is enabled,
+  Crewcast broadcasts a small UDP JSON announcement on port 47821 to the local network.
+  The announcement contains a protocol version, app name, message type, the stored
+  `instanceId`, this computer’s name, the HTTP port, and a video count. It does **not**
+  include the access key, share links, file names, or file paths. Discovery replies only
+  to private LAN addresses. Turning the setting off stops the broadcasts and closes the
+  discovery socket.
 - **Public link**: If you enable the Cloudflare Quick Tunnel, traffic between viewers
   and your computer passes through Cloudflare’s network. Cloudflare’s policies apply to
   that leg.
